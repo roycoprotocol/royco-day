@@ -12,7 +12,7 @@ import { DayMarketRegistryBase } from "./DayMarketRegistryBase.sol";
 ///         at target, LP yield share 9.1% at target, 7-day observation period, protected exit at 2.99% coverage
 ///         remaining, 1% self-liquidation bonus. Monthly redemptions with 1-month notice. Collateral is the Pareto
 ///         FalconX Prime Brokerage Vault AA tranche behind the composed virtual-price x USDC/USD oracle; the pool
-///         quotes in the srRoyUSDC senior tranche with the srRoyUSDC kernel as the leg's rate provider.
+///         quotes in USDC.
 abstract contract Market_FalconX is DayMarketRegistryBase {
     function _initializeFalconXMarket() internal {
         _dayMarketConfigs[FALCONX] = DayMarketConfig({
@@ -74,16 +74,18 @@ abstract contract Market_FalconX is DayMarketRegistryBase {
                 )
             }),
             pool: GyroECLPPoolParams({
-                name: "Senior FalconX / Senior SrRoyUSDC",
-                symbol: "srFalconX/srsrRoyUSDC",
+                name: "Senior FalconX / USDC",
+                symbol: "srFalconX/USDC",
                 eclpParams: _exitLiquidityPrioritizedEclpParams(),
                 derivedEclpParams: _exitLiquidityPrioritizedDerivedEclpParams(),
                 swapFeePercentage: 10e14, // 10 bps, the pool swap fee every market previously inherited from the template policy
-                quoteAsset: SRROYUSDC_SENIOR_TRANCHE,
-                quoteAssetRateProvider: SRROYUSDC_KERNEL
+                quoteAsset: MAINNET_USDC,
+                quoteAssetRateProvider: address(0)
             }),
             poolInitialization: RoycoDayBalancerV3MarketDeploymentTemplate.PoolInitializationParams({
-                collateralAmount: 0, quoteAmount: 0.5e18, minLPTAssetsOut: 0
+                collateralAmount: 0,
+                quoteAmount: 1e6, // $1
+                minLPTAssetsOut: 0
             }),
             stEntryPointConfig: _defaultEntryPointTrancheConfig(),
             jtEntryPointConfig: _defaultEntryPointTrancheConfig(),

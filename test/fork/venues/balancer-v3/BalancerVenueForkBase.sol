@@ -42,9 +42,9 @@ abstract contract BalancerVenueForkBase is Test_KernelSuiteBase {
     // VENUE BOOTSTRAP — one-time Balancer pool initialization via the canonical Router
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// @dev Balancer's canonical V3 Router (the 20250307-v3-router-v2 mainnet deployment). Other chains override.
+    /// @dev Frontier's V3 Router (20261019-router, same address on every Frontier chain)
     function _balancerV3Router() internal view virtual returns (address) {
-        return 0xAE563E3f8219521950555F5962419C8919758Ea2;
+        return 0xB3C45499aa0ad2fF5d586E7d473C75d5781c557B;
     }
 
     /// @dev The canonical Permit2 the Balancer Router pulls tokens through (same address on every chain).
@@ -484,7 +484,7 @@ abstract contract BalancerVenueForkBase is Test_KernelSuiteBase {
     }
 
     /// @notice `2 * maxNAVDelta()`: the stacked tolerance wherever a raw-quote rounding (1 raw USDC wei == 1e12
-    ///         NAV wei == `maxNAVDelta` exactly for the snUSD market) can combine with a NAV floor.
+    ///         NAV wei == `maxNAVDelta` exactly for the apyUSD market) can combine with a NAV floor.
     function _tol2() internal view returns (uint256) {
         return 2 * toUint256(maxNAVDelta());
     }

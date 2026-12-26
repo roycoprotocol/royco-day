@@ -33,6 +33,7 @@ import { NAV_UNIT } from "../../../src/libraries/Units.sol";
 import { MakinaSharePriceOracle } from "../../../src/oracle/MakinaSharePriceOracle.sol";
 import { FactoryScaffold } from "../../utils/FactoryScaffold.sol";
 import { TemplateScaffold } from "../../utils/TemplateScaffold.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /// @title Test_MakinaMarketDeployment
 /// @notice Fork test for the single Day template (`RoycoDayBalancerV3MarketDeploymentTemplate`) deployed against a
@@ -47,9 +48,9 @@ contract Test_MakinaMarketDeployment is Test {
     /// @dev The address that supplies each market's genesis pool liquidity in this suite
     using Math for uint256;
 
-    uint256 internal constant FORK_BLOCK = 25_400_000;
-    address internal constant GYRO_ECLP_POOL_FACTORY = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
-    address internal constant ECLP_LP_ORACLE_FACTORY = 0x301EDe5Fd4f9d7266B09c3A2E38F97776447154B;
+    uint256 internal constant FORK_BLOCK = 26_714_000;
+    address internal constant GYRO_ECLP_POOL_FACTORY = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
+    address internal constant ECLP_LP_ORACLE_FACTORY = 0x38c0CD8D4A868c7123E0E2eC1C0fAD8614E1E1D9;
 
     /// @notice DUSD on Ethereum mainnet
     address internal constant DUSD = 0x1e33E98aF620F1D563fcD3cfd3C75acE841204ef;
@@ -60,7 +61,7 @@ contract Test_MakinaMarketDeployment is Test {
     /// @notice Chainlink USDC / USD feed, the accounting-asset->NAV leg of the composed oracle
     address internal constant USDC_USD_FEED = 0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6;
 
-    address internal constant SNUSD_VAULT = 0x08EFCC2F3e61185D0EA7F8830B3FEc9Bfa2EE313; // mismatched collateral for the revert test
+    address internal constant APYUSD_VAULT = 0x38EEb52F0771140d10c4E9A9a72349A329Fe8a6A; // mismatched collateral for the revert test
 
     RoycoAccessManager internal am;
     RoycoFactoryGatekeeper internal gatekeeper;
@@ -115,6 +116,7 @@ contract Test_MakinaMarketDeployment is Test {
         // The template deploys every market contract itself, so the script only builds the params (`buildMarketParams`).
         TemplateScaffold.Result memory scaffold = TemplateScaffold.standUp(am, factory);
         registry = scaffold.registry;
+        BaselineMarket.register(registry);
         marketBuilder = scaffold.market;
         template = scaffold.template;
 
@@ -142,12 +144,12 @@ contract Test_MakinaMarketDeployment is Test {
         IERC20(_cfg.pool.quoteAsset).approve(address(template), _cfg.poolInitialization.quoteAmount);
     }
 
-    /// @dev Clones the snUSD market config in memory and swaps in the Makina collateral + its share-price oracle.
+    /// @dev Clones the baseline market config in memory and swaps in the Makina collateral + its share-price oracle.
     ///      The direct-template path must supply the deployed oracle itself (the `deploy()` flow resolves it).
     function _marketConfig(address _machine, address _collateralAsset) internal returns (DayMarketConfig memory cfg) {
-        cfg = registry.getDayMarketConfig("snUSD");
+        cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         cfg.collateralAsset = _collateralAsset;
-        cfg.oracle.deployed = address(new MakinaSharePriceOracle(_machine, USDC_USD_FEED, 48 hours, 24 hours));
+        cfg.oracle.deployed = address(new MakinaSharePriceOracle(_machine, USDC_USD_FEED, 48 hours, 7 days));
         cfg.roycoBlacklist = roycoBlacklist;
         _fundPoolSeed(cfg);
     }
@@ -188,7 +190,8 @@ contract Test_MakinaMarketDeployment is Test {
             IMachine(MAKINA_MACHINE).convertToAssets(probe).mulDiv(uint256(answer), 10 ** AggregatorV3Interface(USDC_USD_FEED).decimals()),
             "composed price != machine share price x feed"
         );
-        assertEq(updatedAt, feedUpdatedAt, "feed timestamp must pass through");
+        // The report is only as fresh as its oldest hop: the feed push or the machine's last global accounting
+        assertEq(updatedAt, Math.min(feedUpdatedAt, IMachine(MAKINA_MACHINE).lastGlobalAccountingTime()), "updatedAt must be the oldest hop's timestamp");
         assertGt(NAV_UNIT.unwrap(price), 0.01e18, "composed price implausibly low");
         assertLt(NAV_UNIT.unwrap(price), 100e18, "composed price implausibly high");
 
@@ -230,15 +233,15 @@ contract Test_MakinaMarketDeployment is Test {
     // REVERT UNWIND (the kernel init oracle-identity guard fails the whole deployment atomically)
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// @notice The REAL machine's share token (DUSD) mismatches a market whose collateral is the snUSD vault, failing
+    /// @notice The REAL machine's share token (DUSD) mismatches a market whose collateral is the apyUSD vault, failing
     ///         the kernel init's COLLATERAL_ASSET_ORACLE_MISMATCH guard inside the wiring transaction: the kernel
     ///         proxy's CREATE3 deployment fails and the whole `executeMarketDeployment` unwinds atomically — no kernel
     ///         proxy, no registry entries
     function test_RevertIf_MachineShareTokenMismatchesCollateral_DeploymentUnwindsAtomically() external {
         _register();
 
-        // The REAL machine's adapter (collateral DUSD) against the WRONG market collateral (the snUSD vault).
-        bytes memory p = _encodedParams(MARKET_ID, MAKINA_MACHINE, SNUSD_VAULT);
+        // The REAL machine's adapter (collateral DUSD) against the WRONG market collateral (the apyUSD vault).
+        bytes memory p = _encodedParams(MARKET_ID, MAKINA_MACHINE, APYUSD_VAULT);
         address predictedKernel = factory.predictDeterministicAddress(keccak256(abi.encodePacked("ROYCO_MARKET_", MARKET_ID, TAG_KERNEL_PROXY)));
 
         // The CREATE3 deployer surfaces the kernel init's revert as a failed deterministic deployment.

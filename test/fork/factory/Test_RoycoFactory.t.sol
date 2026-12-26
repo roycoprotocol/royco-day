@@ -53,19 +53,20 @@ import { DayMarketConfig } from "../../../script/deploy/templates/royco-day-bala
 import { DeployMarketComponent } from "../../../script/deploy/templates/royco-day-balancer-v3/DeployMarket.s.sol";
 import { FactoryScaffold } from "../../utils/FactoryScaffold.sol";
 import { TemplateScaffold } from "../../utils/TemplateScaffold.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /// @title Test_RoycoFactory
 /// @notice Fork tests for `RoycoFactory` driven by the REAL Day market template
 ///         (`RoycoDayBalancerV3MarketDeploymentTemplate`) — no mock. Covers: initialization + role wiring,
-///         template registration/disabling, the deployment entrypoint standing up a real snUSD market (tranche
+///         template registration/disabling, the deployment entrypoint standing up a real apyUSD market (tranche
 ///         mappings + events + live contracts), auth/pause gating, the active-template-gated primitives rejecting
 ///         outside a deployment window, getters, and the UUPS upgrade gate.
-/// @dev Requires a mainnet fork (real Balancer V3 + Gyro E-CLP + snUSD vault). FAILS (env not found) when
+/// @dev Requires a mainnet fork (real Balancer V3 + Gyro E-CLP + apyUSD vault). FAILS (env not found) when
 ///      `MAINNET_RPC_URL` is unset, instead of silently passing.
 contract Test_RoycoFactory is Test {
     /// @dev The address that supplies each market's genesis pool liquidity in this suite
-    uint256 internal constant FORK_BLOCK = 25_400_000;
-    address internal constant GYRO_ECLP_POOL_FACTORY = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
+    uint256 internal constant FORK_BLOCK = 26_714_000;
+    address internal constant GYRO_ECLP_POOL_FACTORY = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
 
     RoycoAccessManager internal am;
     RoycoFactoryGatekeeper internal gatekeeper;
@@ -136,6 +137,7 @@ contract Test_RoycoFactory is Test {
         // The template deploys every market contract itself, so the script only builds the params (`buildMarketParams`).
         TemplateScaffold.Result memory scaffold = TemplateScaffold.standUp(am, factory);
         registry = scaffold.registry;
+        BaselineMarket.register(registry);
         marketBuilder = scaffold.market;
         implementationSet = scaffold.impls;
         template = scaffold.template;
@@ -191,11 +193,11 @@ contract Test_RoycoFactory is Test {
         IERC20(_asset).approve(address(template), _amount);
     }
 
-    /// @dev Externally deploys the snUSD market's impls/YDMs/pool and pre-deploys its ST + hook proxies (as the
+    /// @dev Externally deploys the apyUSD market's impls/YDMs/pool and pre-deploys its ST + hook proxies (as the
     ///      the YDM component, which holds ADMIN_FACTORY_ROLE), then builds the encoded template params from the SAME config.
     ///      `_marketId` must place the senior tranche as pool token0 for this suite's `factory` (see MARKET_ID_A/B).
     function _encodedParams(bytes32 _marketId) internal returns (bytes memory) {
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeed(cfg);
         return abi.encode(marketBuilder.buildMarketParams(cfg, _marketId, address(factory), DEPLOYER));
@@ -228,7 +230,7 @@ contract Test_RoycoFactory is Test {
     function test_ExecuteMarketDeployment_SeedsBothPoolLegsWhenCollateralIsConfigured() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         cfg.accountant.minCoverageWAD = 0;
         cfg.poolInitialization.collateralAmount = 10_000e18;
@@ -464,7 +466,7 @@ contract Test_RoycoFactory is Test {
         assertEq(factory.trancheToKernel(r.liquidityProviderTranche), r.kernel, "lt->kernel");
 
         // The template configured the entry point for all three tranches through the factory (post-registration hook).
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _assertEntryPointConfigured(r.seniorTranche, r.kernel, cfg.stEntryPointConfig, "st entry point config");
         _assertEntryPointConfigured(r.juniorTranche, r.kernel, cfg.jtEntryPointConfig, "jt entry point config");
         _assertEntryPointConfigured(r.liquidityProviderTranche, r.kernel, cfg.lptEntryPointConfig, "lpt entry point config");
@@ -498,7 +500,7 @@ contract Test_RoycoFactory is Test {
         assertEq(template.MIN_REDEMPTION_DELAY_SECONDS(), 24 hours, "the redemption-delay floor constant must be 24h");
 
         // Ask for a 1h redemption delay on the senior tranche — below the floor
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         cfg.stEntryPointConfig.redemptionDelaySeconds = 1 hours;
         _fundPoolSeed(cfg);
@@ -599,14 +601,14 @@ contract Test_RoycoFactory is Test {
         assertTrue(a.ydm != a.lptYdm, "the JT YDM and LPT LDM must remain distinct instances within a market");
 
         // Each market's accountant initialized its OWN curve on the shared instance (state keyed per accountant):
-        // the snUSD config's V2 curve (0.11e18 at zero, 0.11e18 at target, 0.31e18 at full) decomposes to
+        // the baseline config's V2 curve (0.11e18 at zero, 0.11e18 at target, 0.31e18 at full) decomposes to
         // yieldShareAtTarget = 0.11e18, discount-at-zero = 0, premium-at-full = 0.2e18 for both accountants
         assertTrue(a.accountant != b.accountant, "distinct accountants");
         _assertV2CurveInitialized(a.ydm, a.accountant, "market A on the shared JT YDM");
         _assertV2CurveInitialized(a.ydm, b.accountant, "market B on the shared JT YDM");
 
         // A different-model market resolves to different instances: the YDM model is part of the deployed contract type
-        DayMarketConfig memory staticCfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory staticCfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(staticCfg);
         _fundPoolSeed(staticCfg);
         staticCfg.accountant.jtYdm.ydmType = YDMType.StaticCurve;
@@ -619,7 +621,7 @@ contract Test_RoycoFactory is Test {
         assertTrue(s.lptYdm != a.lptYdm, "a different YDM model must not share the adaptive markets' LPT LDM instance");
     }
 
-    /// @dev Asserts the shared V2 YDM instance holds the snUSD config's initialized curve for the given accountant
+    /// @dev Asserts the shared V2 YDM instance holds the baseline config's initialized curve for the given accountant
     function _assertV2CurveInitialized(address _ydm, address _accountant, string memory _ctx) internal view {
         (uint64 yieldShareAtTargetWAD, uint32 lastAdaptationTimestamp, uint64 discountToTargetAtZeroUtilWAD, uint64 premiumToTargetAtFullUtilWAD) =
             AdaptiveCurveYDM_V2(_ydm).accountantToCurve(_accountant);
@@ -635,7 +637,7 @@ contract Test_RoycoFactory is Test {
     /// and the quote leg (token1) STANDARD/no-provider; a mis-assignment would price the pool off the wrong token.
     function test_ExecuteMarketDeployment_SeniorLegIsToken0WithRate() external {
         _register();
-        address quoteAsset = registry.getDayMarketConfig("snUSD").pool.quoteAsset;
+        address quoteAsset = registry.getDayMarketConfig(BaselineMarket.NAME).pool.quoteAsset;
         _assertSeniorLegWithRate(_deploy(MARKET_ID_A), quoteAsset, 0, "senior is token0");
     }
 
@@ -682,7 +684,7 @@ contract Test_RoycoFactory is Test {
     function test_ExecuteMarketDeployment_IsPermissionlessForAnyFundedCaller() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeedFor(cfg, STRANGER);
         bytes memory p = abi.encode(marketBuilder.buildMarketParams(cfg, MARKET_ID_A, address(factory), STRANGER));
@@ -771,7 +773,6 @@ contract Test_RoycoFactory is Test {
         factory.disableTemplate(address(template));
     }
 
-
     /**
      * @notice Even legitimate role holders cannot use the template-callable role primitives outside a deployment
      *         window: a deployer trying to grant itself a market role, or bind a selector to a role it controls,
@@ -838,7 +839,7 @@ contract Test_RoycoFactory is Test {
 
         address otherDeployer = makeAddr("OTHER_DEPLOYER");
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
 
         // The same seed and the same config, mined for each deployer in turn
@@ -883,12 +884,12 @@ contract Test_RoycoFactory is Test {
     /// @notice A StaticCurve YDM config deploys an actual StaticCurveYDM model for both the JT YDM and the LPT LDM
     /// @dev The template registers every YDM model's bytecode and selects the configured type by component id, so the
     ///      deployed contract matches the config even though StaticCurveYDM.initializeYDMForMarket(uint64,uint64,uint64)
-    ///      shares its 4-byte selector with the V2 initializer. The reused snUSD params (0.11e18, 0.11e18, 0.31e18) are
+    ///      shares its 4-byte selector with the V2 initializer. The reused apyUSD params (0.11e18, 0.11e18, 0.31e18) are
     ///      ABI-identical to StaticCurveYDMParams, so the static init calldata decodes and binds on the StaticCurve model
     function test_StaticCurveYdmConfig_DeploysStaticCurveModel() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeed(cfg);
         cfg.accountant.jtYdm.ydmType = YDMType.StaticCurve;
@@ -918,7 +919,7 @@ contract Test_RoycoFactory is Test {
     function test_AdaptiveV1YdmConfig_DeploysAdaptiveV1Model() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeed(cfg);
         cfg.accountant.jtYdm.ydmType = YDMType.AdaptiveCurve_V1;
@@ -947,7 +948,7 @@ contract Test_RoycoFactory is Test {
     function test_FixedYdmConfig_DeploysFixedModel() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeed(cfg);
         cfg.accountant.jtYdm.ydmType = YDMType.Fixed;
@@ -981,7 +982,7 @@ contract Test_RoycoFactory is Test {
 
     /// @dev A funded, oracle-resolved param set for MARKET_ID_A, ready for a test to corrupt one field of
     function _validParams() internal returns (RoycoDayBalancerV3MarketDeploymentTemplate.MarketParams memory) {
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         _fundPoolSeed(cfg);
         return marketBuilder.buildMarketParams(cfg, MARKET_ID_A, address(factory), DEPLOYER);
@@ -1049,7 +1050,7 @@ contract Test_RoycoFactory is Test {
     function test_ExecuteMarketDeployment_BlacklistIsOptional() external {
         _register();
 
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         _resolveCollateralOracle(cfg);
         cfg.roycoBlacklist = address(0); // deploy with no blacklist
         _fundPoolSeed(cfg);
@@ -1059,7 +1060,6 @@ contract Test_RoycoFactory is Test {
         IRoycoProtocolTemplate.DeploymentResult memory r = factory.executeMarketDeployment(address(template), p);
         assertEq(IRoycoDayKernel(r.kernel).getState().roycoBlacklist, address(0), "a market with no blacklist wires the null address");
     }
-
 
     function test_RevertIf_TrancheNameIsEmpty() external {
         RoycoDayBalancerV3MarketDeploymentTemplate.MarketParams memory p = _validParams();
@@ -1095,7 +1095,6 @@ contract Test_RoycoFactory is Test {
         _expectParamsRevert(p, MarketDeploymentValidationLogic.EMPTY_POOL_NAME_OR_SYMBOL.selector);
     }
 
-
     /// An inverted E-CLP price range is not an interval, and would produce a nonsensical curve
     function test_RevertIf_EclpPriceRangeIsInverted() external {
         RoycoDayBalancerV3MarketDeploymentTemplate.MarketParams memory p = _validParams();
@@ -1118,7 +1117,6 @@ contract Test_RoycoFactory is Test {
         p.poolCreationParams.swapFeePercentage = uint64(1e18) + 1;
         _expectParamsRevert(p, MarketDeploymentValidationLogic.INVALID_SWAP_FEE.selector);
     }
-
 
     /// Coverage must demand less than the whole senior exposure
     function test_RevertIf_MinCoverageIsNotBelowWad() external {
@@ -1254,7 +1252,7 @@ contract Test_RoycoFactory is Test {
         vm.prank(FACTORY_ADMIN);
         template.setBalancerPoolYieldFeeConfig(cfg);
 
-        // The snUSD config leaves the quote leg's rate provider null, so the pool policy and the market disagree
+        // The baseline config leaves the quote leg's rate provider null, so the pool policy and the market disagree
         RoycoDayBalancerV3MarketDeploymentTemplate.MarketParams memory p = _validParams();
         assertEq(p.poolCreationParams.quoteAssetRateProvider, address(0), "this market must supply no quote rate provider");
         _expectParamsRevert(p, MarketDeploymentValidationLogic.QUOTE_RATE_PROVIDER_REQUIRED_FOR_YIELD_FEE.selector);

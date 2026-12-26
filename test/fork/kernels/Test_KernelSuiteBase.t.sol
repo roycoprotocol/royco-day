@@ -56,7 +56,7 @@ import { RoycoDayTestBase } from "../../utils/RoycoDayTestBase.sol";
  *        - `_requiresTimeWarpForYield` must say whether yield realization needs a warp (true for rebasing/streaming)
  *        - `_oracleStalenessSelector` must return the oracle's staleness error selector, `bytes4(0)` skips that test
  *        - `_trySetReinvestmentSlippage` needs an override only when the default setter signature does not match
- *      - ASSET leaf (`Neutrl_snUSD`, in `test/fork/assets/`): extends the oracle layer and supplies config only:
+ *      - ASSET leaf (`Apyx_apyUSD`, in `test/fork/assets/`): extends the oracle layer and supplies config only:
  *        `getTestConfig`, `_deployKernelAndMarket` (market name into the real pipeline), the
  *        `maxTrancheUnitDelta`/`maxNAVDelta` rounding tolerances, and any addresses the oracle layer declares (for
  *        example the base->NAV feed).
@@ -3001,7 +3001,7 @@ abstract contract Test_KernelSuiteBase is RoycoDayTestBase, IKernelTestHooks {
     /**
      * @notice A sync over a window with no collateral gain pays no premium, takes no fee, and mints nothing: it
      *         only settles the measured delta and books the window's time-weighted yield share accrual.
-     * @dev A warp-only window is not guaranteed flat (a streaming underlying, like snUSD, drifts the collateral
+     * @dev A warp-only window is not guaranteed flat (a streaming underlying, like apyUSD, drifts the collateral
      *      NAV up with time), so the measured drift is countered through the yield hook with a one-basis-point
      *      overshoot, pinning the window to the deterministic no-gain scenario. The residual small covered loss
      *      settles exactly per the independent recomputation with every fee and premium output zero.

@@ -12,8 +12,7 @@ import { DayMarketRegistryBase } from "./DayMarketRegistryBase.sol";
 ///         yet): min coverage 3%, min liquidity 10%, JT yield share 4.5% at target, LP yield share 9.1% at target,
 ///         7-day fixed term, protected exit at 2.99% coverage remaining, 1% self-liquidation bonus. Collateral is the
 ///         mGLOBAL machine share, priced machine->USDC via the machine's own accounting and USDC->NAV via the
-///         Chainlink USDC/USD feed; the pool quotes in the srRoyUSDC senior tranche with the srRoyUSDC kernel as the
-///         leg's rate provider.
+///         Chainlink USDC/USD feed; the pool quotes in USDC.
 abstract contract Market_DMG is DayMarketRegistryBase {
     function _initializeDmgMarket() internal {
         _dayMarketConfigs[DMG] = DayMarketConfig({
@@ -77,16 +76,18 @@ abstract contract Market_DMG is DayMarketRegistryBase {
                 )
             }),
             pool: GyroECLPPoolParams({
-                name: "Senior Makina mGLOBAL / Senior SrRoyUSDC",
-                symbol: "srDMG/srsrRoyUSDC",
+                name: "Senior Makina mGLOBAL / USDC",
+                symbol: "srDMG/USDC",
                 eclpParams: _exitLiquidityPrioritizedEclpParams(),
                 derivedEclpParams: _exitLiquidityPrioritizedDerivedEclpParams(),
                 swapFeePercentage: 10e14, // 10 bps, the pool swap fee every market previously inherited from the template policy
-                quoteAsset: SRROYUSDC_SENIOR_TRANCHE,
-                quoteAssetRateProvider: SRROYUSDC_KERNEL
+                quoteAsset: MAINNET_USDC,
+                quoteAssetRateProvider: address(0)
             }),
             poolInitialization: RoycoDayBalancerV3MarketDeploymentTemplate.PoolInitializationParams({
-                collateralAmount: 0, quoteAmount: 0.5e18, minLPTAssetsOut: 0
+                collateralAmount: 0,
+                quoteAmount: 1e6, // $1
+                minLPTAssetsOut: 0
             }),
             stEntryPointConfig: _defaultEntryPointTrancheConfig(),
             jtEntryPointConfig: _defaultEntryPointTrancheConfig(),

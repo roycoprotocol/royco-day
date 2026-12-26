@@ -7,10 +7,11 @@ import { IRoycoVaultTranche } from "../../../src/interfaces/IRoycoVaultTranche.s
 import { MarketState } from "../../../src/libraries/Types.sol";
 import { NAV_UNIT, TRANCHE_UNIT, toNAVUnits, toTrancheUnits, toUint256 } from "../../../src/libraries/Units.sol";
 import { ERC4626_Chainlink_KernelSuite } from "../oracles/ERC4626_Chainlink/ERC4626_Chainlink_KernelSuite.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /**
- * @title Neutrl_snUSD_Scenario
- * @notice Scenario-based fork tests for the Neutrl snUSD market: multiple actors run permutations of every
+ * @title Apyx_apyUSD_Scenario
+ * @notice Scenario-based fork tests for the Apyx apyUSD market: multiple actors run permutations of every
  *         deposit/redeem flow (ST/JT/LPT, in-kind and multi-asset) interleaved with yield, loss, warps, syncs,
  *         and external Balancer swaps/LP adds, and the FULL protocol state is exhaustively verified after every
  *         step via one shared `_assertProtocolState` verifier. Delivered as both scripted permutations and a
@@ -18,23 +19,23 @@ import { ERC4626_Chainlink_KernelSuite } from "../oracles/ERC4626_Chainlink/ERC4
  * @dev Reuses the deep Balancer-venue fork chain (external-LP helpers, pool readers, `_do*` op wrappers that
  *      already snapshot pre/post and assert per-op solvency, `_snap`/MarketSnapshot, `_assertCommittedConservation`
  *      /`_assertSolvency`, the seed/overlay/yield/sync helpers, and the actor model). RPC-gated: the inherited
- *      `setUp` `vm.skip`s the whole suite when `MAINNET_RPC_URL` is unset, and pins fork block 25_400_000.
+ *      `setUp` `vm.skip`s the whole suite when `MAINNET_RPC_URL` is unset, and pins fork block 26_714_000.
  */
-contract Neutrl_snUSD_Scenario is ERC4626_Chainlink_KernelSuite {
-    address internal constant SNUSD_VAULT = 0x08EFCC2F3e61185D0EA7F8830B3FEc9Bfa2EE313;
-    address internal constant NUSD_REDSTONE_ORACLE = 0x5e7281f74e74D76347f0b8f4a36Fd3cb29c19d95;
+contract Apyx_apyUSD_Scenario is ERC4626_Chainlink_KernelSuite {
+    address internal constant APYUSD_VAULT = 0x38EEb52F0771140d10c4E9A9a72349A329Fe8a6A;
+    address internal constant APXUSD_USD_FEED = 0x651b101f72F82630cf59c68E6EE4305aFBd3B1F5;
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
 
     function _baseAssetToNavOracle() internal pure override returns (address) {
-        return NUSD_REDSTONE_ORACLE;
+        return APXUSD_USD_FEED;
     }
 
     function getTestConfig() public pure override returns (TestConfig memory) {
         return TestConfig({
-            forkBlock: 25_400_000,
+            forkBlock: 26_714_000,
             forkRpcUrlEnvVar: "MAINNET_RPC_URL",
-            stAsset: SNUSD_VAULT,
-            jtAsset: SNUSD_VAULT,
+            stAsset: APYUSD_VAULT,
+            jtAsset: APYUSD_VAULT,
             quoteAsset: USDC,
             hasLiquidityProviderTranche: true,
             initialFunding: 1_000_000e18
@@ -44,7 +45,7 @@ contract Neutrl_snUSD_Scenario is ERC4626_Chainlink_KernelSuite {
     function _deployKernelAndMarket() internal override returns (DeploymentResult memory) {
         // The template pulls the genesis pool seed from the configured funder. Repoint the funder at the broadcasting
         // deployer, which approves the template from inside the script's broadcast, and fund it with the seed legs
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         deal(cfg.pool.quoteAsset, DEPLOYER.addr, cfg.poolInitialization.quoteAmount);
         if (cfg.poolInitialization.collateralAmount != 0) {
             deal(cfg.collateralAsset, DEPLOYER.addr, cfg.poolInitialization.collateralAmount);
@@ -151,7 +152,7 @@ contract Neutrl_snUSD_Scenario is ERC4626_Chainlink_KernelSuite {
     }
 
     /// @notice LPs entering and exiting around a premium window while liquidity is provisioned, exercising the
-    ///         multi-asset LPT flows and a covered senior drawdown plus recovery. snUSD runs permanently
+    ///         multi-asset LPT flows and a covered senior drawdown plus recovery. apyUSD runs permanently
     ///         perpetual (term duration 0), so every commit resolves PERPETUAL and erases the drawdown's IL.
     function test_Scenario_premiumWindowAndCoveredDrawdown() public whenLPT {
         uint256 fund = testConfig.initialFunding / 10;

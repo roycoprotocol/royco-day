@@ -16,17 +16,22 @@
 //! Usage:
 //!   cargo run --release -- \
 //!     --create3-deployer 0x<the RoycoCreate3Deployer for the target env> \
-//!     --deployer         0x<the EOA that will call deploy>
+//!     --deployer         0x<the EOA that will call deploy> \
+//!     [--prefix <hex pattern>]... [--suffix <hex pattern>]...
+//!
+//! `--prefix` and `--suffix` mine the start or the end of the address instead of leading `a`s. `?` matches any
+//! character, and the flags can be repeated to mine several patterns at once (no slower than one; any one is a match). Every full match is printed, so mining past the
+//! first hit gives a choice of wildcards.
 //!
 //! The create3 deployer for an environment can be computed without a chain:
 //!   cast create2 --deployer 0x4e59b44847b379578588920cA78FbF26c0B4956C \
-//!     --salt $(cast keccak "ROYCO_CREATE3_DEPLOYER_PROD_V1.0.2") \   // suffix = RoycoDeterministic.PROD_SALT_SUFFIX
+//!     --salt $(cast keccak "ROYCO_CREATE3_DEPLOYER_PROD_V2.0.0") \   // suffix = RoycoDeterministic.PROD_SALT_SUFFIX
 //!     --init-code $(forge inspect src/factory/RoycoCreate3Deployer.sol:RoycoCreate3Deployer bytecode)
 
 use std::process::exit;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_keccak::{Hasher, Keccak};
 
 /// solady `CREATE3.PROXY_INITCODE_HASH` (keccak256 of the CREATE3 proxy init code). See lib/solady/src/utils/CREATE3.sol.
@@ -74,6 +79,54 @@ fn leading_a_nibbles(addr: &[u8; 20]) -> u32 {
         count += 1;
     }
     count
+}
+
+/// A vanity pattern anchored to the start or the end of the address. Nibbles run from the anchor inwards; `None` is a
+/// `?` wildcard.
+struct Pattern {
+    at_end: bool,
+    nibbles: Vec<Option<u8>>,
+}
+
+impl Pattern {
+    fn parse(s: &str, at_end: bool) -> Self {
+        let flag = if at_end { "--suffix" } else { "--prefix" };
+        if s.is_empty() || s.len() > 40 {
+            eprintln!("error: {flag} must be 1 to 40 characters, got {s:?}");
+            exit(2);
+        }
+        let mut nibbles: Vec<Option<u8>> = s
+            .chars()
+            .map(|c| match c {
+                '?' => None,
+                _ => Some(c.to_digit(16).unwrap_or_else(|| {
+                    eprintln!("error: {flag} takes hex characters (no 0x) and '?', got {c:?} in {s:?}");
+                    exit(2);
+                }) as u8),
+            })
+            .collect();
+        if at_end {
+            nibbles.reverse();
+        }
+        Self { at_end, nibbles }
+    }
+
+    /// How many of the fixed characters match, counting inwards from the anchor to the first mismatch, and whether the
+    /// whole pattern matched.
+    fn matches(&self, addr: &[u8; 20]) -> (u32, bool) {
+        let mut count = 0;
+        for (i, expected) in self.nibbles.iter().enumerate() {
+            let position = if self.at_end { 39 - i } else { i };
+            let byte = addr[position / 2];
+            let nibble = if position % 2 == 0 { byte >> 4 } else { byte & 0x0f };
+            match expected {
+                Some(e) if *e != nibble => return (count, false),
+                Some(_) => count += 1,
+                None => {}
+            }
+        }
+        (count, true)
+    }
 }
 
 /// EIP-55 checksummed rendering, so the leading run prints as literal `A`s where the checksum capitalizes.
@@ -136,6 +189,7 @@ fn main() {
     let mut create3_deployer: Option<[u8; 20]> = None;
     let mut deployer: Option<[u8; 20]> = None;
     let mut check_salt: Option<[u8; 32]> = None;
+    let mut patterns: Vec<Pattern> = Vec::new();
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -145,9 +199,12 @@ fn main() {
             }
             "--deployer" => deployer = Some(parse_addr(&args.next().unwrap_or_default(), "--deployer")),
             "--check-salt" => check_salt = Some(parse_bytes32(&args.next().unwrap_or_default(), "--check-salt")),
+            "--prefix" => patterns.push(Pattern::parse(&args.next().unwrap_or_default(), false)),
+            "--suffix" => patterns.push(Pattern::parse(&args.next().unwrap_or_default(), true)),
             "-h" | "--help" => {
                 eprintln!(
-                    "usage: mine-factory-salt --create3-deployer <0x..20b> --deployer <0x..20b> [--check-salt <0x..32b>]\n\
+                    "usage: mine-factory-salt --create3-deployer <0x..20b> --deployer <0x..20b> [--prefix <pattern>]... [--suffix <pattern>]... [--check-salt <0x..32b>]\n\
+                     --prefix/--suffix mine the start/end of the address ('?' matches anything, repeatable) instead of leading a's\n\
                      --check-salt prints the factory address one salt resolves to and exits (derivation cross-check)"
                 );
                 exit(0);
@@ -183,11 +240,22 @@ fn main() {
     static BEST: AtomicU32 = AtomicU32::new(0);
     static TRIED: AtomicU64 = AtomicU64::new(0);
     static PRINT_LOCK: Mutex<()> = Mutex::new(());
+    const BATCH: u64 = 1 << 20;
 
     std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let start = Instant::now();
+            loop {
+                std::thread::sleep(Duration::from_secs(60));
+                let tried = TRIED.load(Ordering::Relaxed);
+                let rate = tried as f64 / start.elapsed().as_secs_f64();
+                eprintln!("... {:.2} billion tried, {:.1} million/s", tried as f64 / 1e9, rate / 1e6);
+            }
+        });
         for thread_id in 0..threads as u64 {
             let create3_deployer = &create3_deployer;
             let deployer = &deployer;
+            let patterns = &patterns;
             scope.spawn(move || {
                 // Disjoint salt space per thread: [run_seed ++ thread_id ++ counter ++ zeros]; the salt's literal
                 // bytes are what gets passed to deploy, so no hashing is needed to generate candidates.
@@ -198,20 +266,52 @@ fn main() {
                 loop {
                     salt[16..24].copy_from_slice(&counter.to_be_bytes());
                     let factory = create3_address(create3_deployer, &namespaced_salt(deployer, &salt));
-                    let count = leading_a_nibbles(&factory);
-                    if count > BEST.load(Ordering::Relaxed)
-                        && count > BEST.fetch_max(count, Ordering::Relaxed)
-                    {
+                    let (count, full) = if patterns.is_empty() {
+                        (leading_a_nibbles(&factory), false)
+                    } else {
+                        patterns.iter().map(|p| p.matches(&factory)).max_by_key(|&(c, f)| (f, c)).unwrap()
+                    };
+                    let improved = count > BEST.load(Ordering::Relaxed) && count > BEST.fetch_max(count, Ordering::Relaxed);
+                    if full || improved {
                         let _guard = PRINT_LOCK.lock().unwrap();
-                        let tried = TRIED.load(Ordering::Relaxed) + counter;
-                        println!("[{count:2} leading a] salt {}  factory {}  (~{tried} tried)", hex32(&salt), checksummed(&factory));
+                        let label = if patterns.is_empty() {
+                            format!("{count:2} leading a")
+                        } else if full {
+                            String::from("FULL MATCH")
+                        } else {
+                            format!("{count:2} matching")
+                        };
+                        println!("[{label}] salt {}  factory {}", hex32(&salt), checksummed(&factory));
                     }
                     counter += 1;
-                    if counter % (1 << 22) == 0 {
-                        TRIED.fetch_add(1 << 22, Ordering::Relaxed);
+                    if counter % BATCH == 0 {
+                        TRIED.fetch_add(BATCH, Ordering::Relaxed);
                     }
                 }
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patterns_match_inwards_from_their_anchor() {
+        let addr = parse_addr("0xacc0427ab1e00000000000000000000000000000", "test");
+        let check = |pattern: &str, at_end: bool| Pattern::parse(pattern, at_end).matches(&addr);
+        assert_eq!(check("ACC0??7AB1E", false), (9, true));
+        assert_eq!(check("acc07ab1e", false), (4, false));
+        assert_eq!(check("bcc0", false), (0, false));
+    }
+
+    #[test]
+    fn suffixes_match_from_the_end() {
+        let addr = parse_addr("0x00000000000000000000000000000acc0427ab1e", "test");
+        let check = |pattern: &str| Pattern::parse(pattern, true).matches(&addr);
+        assert_eq!(check("ACC0??7AB1E"), (9, true));
+        assert_eq!(check("acc07ab1e"), (5, false));
+        assert_eq!(check("ab1f"), (0, false));
+    }
 }

@@ -18,12 +18,17 @@ import { CREATE2_FACTORY_ADDRESS } from "../../utils/Create2DeployUtils.sol";
  */
 library RoycoDeterministic {
     /// @notice The environment salt suffixes: a test deployment and a production deployment never collide on a deterministic address.
-    string internal constant PROD_SALT_SUFFIX = "_PROD_V1.0.2";
+    string internal constant PROD_SALT_SUFFIX = "_PROD_V2.0.0";
     string internal constant TEST_SALT_SUFFIX = "_TEST_3243241421";
 
     /// @notice CREATE2 salt for a protocol singleton (AccessManager, factory, template, etc.), suffixed by environment
     function singletonSalt(string memory _seed, bool _isTest) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(_seed, _isTest ? TEST_SALT_SUFFIX : PROD_SALT_SUFFIX));
+    }
+
+    /// @notice Moves a structured salt preimage's hash into the environment's namespace, for salts that are not a plain string seed
+    function namespacedSalt(bytes32 _salt, bool _isTest) internal pure returns (bytes32) {
+        return keccak256(abi.encodePacked(_salt, _isTest ? TEST_SALT_SUFFIX : PROD_SALT_SUFFIX));
     }
 
     /// @notice CREATE2 address under the canonical deterministic deployer

@@ -22,21 +22,13 @@ abstract contract TemplateConfig is EnvConfig {
     TemplatePolicy internal templatePolicyOverride;
 
     constructor() {
-        // https://docs.balancer.fi/developer-reference/contracts/deployment-addresses/mainnet.html
-        GYRO_ECLP_POOL_FACTORY[1] = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
-        ECLP_LP_ORACLE_FACTORY[1] = 0x301EDe5Fd4f9d7266B09c3A2E38F97776447154B;
+        // Frontier (Balancer V3 fork): https://github.com/frontier-fi/deployments/blob/main/addresses/ethereum.json
+        GYRO_ECLP_POOL_FACTORY[1] = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
+        ECLP_LP_ORACLE_FACTORY[1] = 0x38c0CD8D4A868c7123E0E2eC1C0fAD8614E1E1D9;
 
-        // https://docs.balancer.fi/developer-reference/contracts/deployment-addresses/arbitrum.html
-        GYRO_ECLP_POOL_FACTORY[42_161] = 0xe31715e75207acC8bfadd96902FF522058928479;
-        ECLP_LP_ORACLE_FACTORY[42_161] = 0xD9E91f7aD501929b089992842a3f193795E6479e;
-
-        // https://docs.balancer.fi/developer-reference/contracts/deployment-addresses/base.html
-        GYRO_ECLP_POOL_FACTORY[8453] = 0x86a0E97eC0D5dB8DAE106D3067358d41968fD12c;
-        ECLP_LP_ORACLE_FACTORY[8453] = 0x2cf8e145Bdfe7c52b49AD9bB3c294a31B2736c59;
-
-        // https://docs.balancer.fi/developer-reference/contracts/deployment-addresses/avalanche.html
-        GYRO_ECLP_POOL_FACTORY[43_114] = 0x86a0E97eC0D5dB8DAE106D3067358d41968fD12c;
-        ECLP_LP_ORACLE_FACTORY[43_114] = 0x1780e8185199DAc45284039Bb3E3B64060D943AB;
+        // Frontier (Balancer V3 fork): https://github.com/frontier-fi/deployments/blob/main/addresses/base.json
+        GYRO_ECLP_POOL_FACTORY[8453] = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
+        ECLP_LP_ORACLE_FACTORY[8453] = 0x38c0CD8D4A868c7123E0E2eC1C0fAD8614E1E1D9;
     }
 
     /// @notice The Balancer venue factories the template is constructed against on `_chainId`

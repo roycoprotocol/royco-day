@@ -146,9 +146,7 @@ jobs:
         id: test
         env:
           MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-          AVALANCHE_RPC_URL: ${{ secrets.AVALANCHE_RPC_URL }}
           BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
-          ARBITRUM_RPC_URL: ${{ secrets.ARBITRUM_RPC_URL }}
           # CI pins 200 fuzz runs for runtime (env beats foundry.toml, local ci profile keeps 1,000)
           # The secret can raise it without a workflow change
           FOUNDRY_FUZZ_RUNS: ${{ secrets.FOUNDRY_FUZZ_RUNS || 200 }}

@@ -30,7 +30,7 @@ abstract contract ERC4626_Chainlink_KernelSuite is Test_BalancerExogenousInterac
     uint256 internal _mockedSharePrice;
     bool internal _sharePriceMocked;
 
-    /// @dev The base(asset)->NAV Chainlink-compatible feed backing this market (e.g. the RedStone nUSD feed for snUSD).
+    /// @dev The base(asset)->NAV Chainlink-compatible feed backing this market (e.g. the Chainlink apxUSD/USD feed for apyUSD).
     function _baseAssetToNavOracle() internal view virtual returns (address);
 
     // ═══════════════════════════════════════════════════════════════════════════

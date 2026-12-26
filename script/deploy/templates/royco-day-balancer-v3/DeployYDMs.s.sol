@@ -9,6 +9,7 @@ import { FixedYDM } from "../../../../src/ydm/FixedYDM.sol";
 import { StaticCurveYDM } from "../../../../src/ydm/StaticCurveYDM.sol";
 import { YDMType } from "../../../config/DeploymentTypes.sol";
 import { DeployScriptBase } from "../../core/DeployScriptBase.sol";
+import { RoycoDeterministic } from "../../utils/RoycoDeterministic.sol";
 import { YDMLib } from "../../utils/YDMLib.sol";
 
 /**
@@ -18,13 +19,15 @@ import { YDMLib } from "../../utils/YDMLib.sol";
  *         and registers each pair on the template by canonical shape name.
  * @dev The models are deployed at the protocol-wide target utilization (a constructor immutable), NOT per market. A
  *      market needing a different one is a different model set and a different template. Registration needs
- *      ADMIN_FACTORY_ROLE on the template's config surface — run before the renounce step. NOTE the model salts are
- *      environment-agnostic (no env suffix), preserved verbatim from the monolith.
+ *      ADMIN_FACTORY_ROLE on the template's config surface — run before the renounce step. The model salts carry the
+ *      environment suffix, so a new deployment namespace never reuses a previous system's models.
  */
 contract DeployYDMsComponent is DeployScriptBase {
     address internal TEMPLATE;
+    bool internal IS_TEST_ENV;
 
-    constructor(address _template) {
+    constructor(bool _isTestEnv, address _template) {
+        IS_TEST_ENV = _isTestEnv;
         TEMPLATE = _template;
     }
 
@@ -71,7 +74,7 @@ contract DeployYDMsComponent is DeployScriptBase {
 
         bool existed;
         (model, existed) = deployWithSanityChecks(
-            keccak256(abi.encodePacked("ROYCO_YDM__", _slotTag, uint8(_ydmType))),
+            RoycoDeterministic.namespacedSalt(keccak256(abi.encodePacked("ROYCO_YDM__", _slotTag, uint8(_ydmType))), IS_TEST_ENV),
             abi.encodePacked(creationCode, YDMLib.ydmConstructorArgs(_ydmType, _targetUtilizationWAD)),
             false
         );
@@ -82,7 +85,7 @@ contract DeployYDMsComponent is DeployScriptBase {
     function _deployV2SpeedVariant(string memory _label, uint256 _speedPerYear, bytes32 _slotTag) internal returns (address model) {
         bool existed;
         (model, existed) = deployWithSanityChecks(
-            YDMLib.adaptiveV2VariantSalt(_slotTag, _speedPerYear),
+            RoycoDeterministic.namespacedSalt(YDMLib.adaptiveV2VariantSalt(_slotTag, _speedPerYear), IS_TEST_ENV),
             abi.encodePacked(type(AdaptiveCurveYDM_V2).creationCode, YDMLib.adaptiveV2VariantConstructorArgs(YDMLib.YDM_TARGET_UTILIZATION_WAD, _speedPerYear)),
             false
         );

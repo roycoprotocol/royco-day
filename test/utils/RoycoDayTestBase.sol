@@ -21,6 +21,7 @@ import { IRoycoVaultTranche } from "../../src/interfaces/IRoycoVaultTranche.sol"
 import { IYDM } from "../../src/interfaces/IYDM.sol";
 import { NAV_UNIT, TRANCHE_UNIT, toNAVUnits } from "../../src/libraries/Units.sol";
 import { Assertions } from "./Assertions.sol";
+import { BaselineMarket } from "./BaselineMarket.sol";
 
 abstract contract RoycoDayTestBase is Test, Assertions {
     struct TrancheState {
@@ -196,17 +197,18 @@ abstract contract RoycoDayTestBase is Test, Assertions {
         BOOTSTRAP.overrideRoleAssignmentAddressesForTest(_fixtureRoleAssignmentAddresses());
 
         // The venue suites' slippage bounds, reinvestment-gate interactions, and staged-premium arranges are
-        // calibrated against the tight snUSD E-CLP curve (lambda 4000); pin it so a curve retune in the canonical
+        // calibrated against a tight E-CLP curve (lambda 4000); pin it so a curve retune in the canonical
         // config cannot silently invalidate every calibrated expectation
-        DayMarketConfig memory snUsd = MARKET_REGISTRY.getDayMarketConfig("snUSD");
-        snUsd.pool.eclpParams = IGyroECLPPool.EclpParams({
+        BaselineMarket.register(MARKET_REGISTRY);
+        DayMarketConfig memory baseline = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
+        baseline.pool.eclpParams = IGyroECLPPool.EclpParams({
             alpha: 998_502_246_630_054_917,
             beta: 1_000_200_040_008_001_600,
             c: 707_106_781_186_547_524,
             s: 707_106_781_186_547_524,
             lambda: 4_000_000_000_000_000_000_000
         });
-        snUsd.pool.derivedEclpParams = IGyroECLPPool.DerivedEclpParams({
+        baseline.pool.derivedEclpParams = IGyroECLPPool.DerivedEclpParams({
             tauAlpha: IGyroECLPPool.Vector2({ x: -94_861_212_813_096_057_289_512_505_574_275_160_547, y: 31_644_119_574_235_279_926_451_292_677_567_331_630 }),
             tauBeta: IGyroECLPPool.Vector2({ x: 37_142_269_533_113_549_537_591_131_345_643_981_951, y: 92_846_388_265_400_743_995_957_747_409_218_517_601 }),
             u: 66_001_741_173_104_803_338_721_745_994_955_553_010,
@@ -216,8 +218,8 @@ abstract contract RoycoDayTestBase is Test, Assertions {
             dSq: 99_999_999_999_999_999_886_624_093_342_106_115_200
         });
         // The venue suites' leak and slippage formulas are written against a 1 bp pool swap fee
-        snUsd.pool.swapFeePercentage = 1e14;
-        MARKET_REGISTRY.overrideDayMarketConfigForTest(snUsd);
+        baseline.pool.swapFeePercentage = 1e14;
+        MARKET_REGISTRY.overrideDayMarketConfigForTest(baseline);
     }
 
     /// @notice Deploys a market through the REAL pipeline, exactly as the runbook composes it: bootstrap the chain

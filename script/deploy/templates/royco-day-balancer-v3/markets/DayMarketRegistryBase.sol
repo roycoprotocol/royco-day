@@ -23,13 +23,10 @@ abstract contract DayMarketRegistryBase is EnvConfig {
     // MARKET NAMES
     // ═══════════════════════════════════════════════════════════════════════════
 
-    string public constant SNUSD = "snUSD";
-    string public constant SRROYUSDC = "srRoyUSDC";
     string public constant FALCONX = "FalconX";
     string public constant APYX = "APYX";
     string public constant DMG = "DMG";
     string public constant DUSD = "DUSD";
-    string public constant SUSDAI = "sUSDai";
 
     // ═══════════════════════════════════════════════════════════════════════════
     // STORAGE
@@ -49,17 +46,9 @@ abstract contract DayMarketRegistryBase is EnvConfig {
     // ═══════════════════════════════════════════════════════════════════════════
 
     /// @notice PRE-MINED marketId seed overrides, keyed by (market, factory). Only entries mined offline live here —
-    ///         every other (market, factory) pair derives its seed on demand in `getMarketId`
+    ///         every other (market, factory) pair derives its seed on demand in `getMarketId`. None is registered today:
+    ///         a market file adds its own from its initializer, keyed by the factory address it was mined against
     mapping(bytes32 marketNameHash => mapping(address factory => bytes32 marketId)) internal _marketIds;
-
-    /// @notice The production factory the pre-mined seeds were mined against (pinned by Test_DeterministicAddresses)
-    address internal constant PROD_FACTORY = 0xaAAaaAAAaE46cA12Bf3810DF8C13c5E8A4400812;
-
-    /// @notice Registers the pre-mined marketId seeds, keyed by the factory address each was mined against
-    function _initializeMinedMarketIds() internal {
-        // snUSD against the production factory, mined offline at nonce 0
-        _marketIds[keccak256(bytes(SNUSD))][PROD_FACTORY] = 0xb3d433a58a0d62af783a1fcb783e83f5efc3867dfa2e807ed7455be4373d0bda;
-    }
 
     /// @notice The market id SEED for `_marketName` against `_factory`, which the params builder mines on top of
     /// @dev A pre-mined override wins when one is registered; otherwise the seed derives purely from the
@@ -121,9 +110,8 @@ abstract contract DayMarketRegistryBase is EnvConfig {
         });
     }
 
-    /// @dev The srRoyUSDC market's senior tranche and kernel
-    address internal constant SRROYUSDC_SENIOR_TRANCHE = address(0); // TODO
-    address internal constant SRROYUSDC_KERNEL = address(0); // TODO
+    /// @dev Circle's native USDC on Ethereum mainnet (6 decimals), the quote asset of every mainnet market's pool
+    address internal constant MAINNET_USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
 
     /// @notice The default entry point config a tranche is enabled with at market deployment
     function _defaultEntryPointTrancheConfig() internal pure returns (IRoycoDayEntryPoint.TrancheConfig memory) {

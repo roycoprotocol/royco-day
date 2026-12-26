@@ -16,6 +16,7 @@ import {
     StorkPriceOracleParams
 } from "../../../config/DeploymentTypes.sol";
 import { DeployScriptBase } from "../../core/DeployScriptBase.sol";
+import { RoycoDeterministic } from "../../utils/RoycoDeterministic.sol";
 import { CollateralOracleConfig, DayMarketConfig } from "./DayMarketTypes.sol";
 
 /**
@@ -56,8 +57,9 @@ abstract contract CollateralOracleDeployer is DeployScriptBase {
             // Chainlink feed. Deployed once per deployer and reused across markets — the feed is stateless
             if (p.baseAssetToNavAssetFeed == address(0)) {
                 bool feedExisted;
-                (p.baseAssetToNavAssetFeed, feedExisted) =
-                    deployWithSanityChecks(keccak256("ROYCO_USD_IDENTITY_PRICE_FEED"), type(ConstantPriceFeed).creationCode, false);
+                (p.baseAssetToNavAssetFeed, feedExisted) = deployWithSanityChecks(
+                    RoycoDeterministic.singletonSalt("ROYCO_USD_IDENTITY_PRICE_FEED", false), type(ConstantPriceFeed).creationCode, false
+                );
                 _logDeploy("USD identity feed     ", p.baseAssetToNavAssetFeed, feedExisted);
             }
             creationCode = type(ERC4626SharePriceOracle).creationCode;
