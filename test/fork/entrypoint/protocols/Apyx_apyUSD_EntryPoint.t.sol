@@ -2,27 +2,28 @@
 pragma solidity ^0.8.28;
 
 import { Test_EntryPointForkBase } from "../Test_EntryPointForkBase.t.sol";
+import { BaselineMarket } from "../../../utils/BaselineMarket.sol";
 
 /**
- * @title Neutrl_snUSD_EntryPoint
- * @notice The RoycoDayEntryPoint fork suite against the Neutrl snUSD mainnet market: ST/JT are the snUSD ERC4626
- *         vault share priced base(nUSD)->NAV via the RedStone feed, the LPT holds the {snUSD_share, USDC} Gyro
+ * @title Apyx_apyUSD_EntryPoint
+ * @notice The RoycoDayEntryPoint fork suite against the Apyx apyUSD mainnet market: ST/JT are the apyUSD ERC4626
+ *         vault share priced base(apxUSD)->NAV via the Chainlink apxUSD/USD feed, the LPT holds the {apyUSD_share, USDC} Gyro
  *         E-CLP BPT, and the entry point is the production singleton the deploy pipeline wires. The inherited tests
  *         run the full request/execute/cancel lifecycle with hand-derived forfeiture numbers on the real assets
  * @dev Skips (like every config-driven fork suite) when MAINNET_RPC_URL is not configured
  */
-contract Neutrl_snUSD_EntryPoint is Test_EntryPointForkBase {
-    address internal constant NUSD_REDSTONE_ORACLE = 0x5e7281f74e74D76347f0b8f4a36Fd3cb29c19d95; // base(nUSD)->NAV feed
+contract Apyx_apyUSD_EntryPoint is Test_EntryPointForkBase {
+    address internal constant APXUSD_USD_FEED = 0x651b101f72F82630cf59c68E6EE4305aFBd3B1F5; // base(apxUSD)->NAV feed
 
     function _marketName() internal pure override returns (string memory) {
-        return "snUSD";
+        return BaselineMarket.NAME;
     }
 
     function _baseAssetToNavOracle() internal pure override returns (address) {
-        return NUSD_REDSTONE_ORACLE;
+        return APXUSD_USD_FEED;
     }
 
     function _forkBlockNumber() internal pure override returns (uint256) {
-        return 25_400_000;
+        return 26_714_000;
     }
 }

@@ -59,7 +59,7 @@ contract BootstrapChainComponent is DeployScriptBase, RoleGraphConfig, TemplateC
         template.overrideTemplatePolicyForTest(templatePolicy(isTestEnv));
         chain.template = template.execute(_deployerPrivateKey);
 
-        DeployYDMsComponent ydms = new DeployYDMsComponent(chain.template);
+        DeployYDMsComponent ydms = new DeployYDMsComponent(isTestEnv, chain.template);
         ydms.enableLogging();
         ydms.execute(_deployerPrivateKey);
     }

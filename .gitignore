@@ -27,6 +27,7 @@ output_saved/
 
 # Claude output
 .claude
+notes/
 
 # OS / editor cruft
 .DS_Store

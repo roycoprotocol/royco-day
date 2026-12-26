@@ -17,13 +17,13 @@ bake it into the config keyed by factory.
 cargo run --release -- \
   --factory 0x8a49E091fc78Ec84f8c75DB9508891F3Ea69f29A \
   --quote   0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 \
-  --name    snUSD
+  --name    APYX
 ```
 
 - `--factory` — the `RoycoFactory` proxy address the market deploys against (the CREATE3 deployer). Use the factory
-  address already recorded in the market-id registry in `script/deploy/templates/royco-day-balancer-v3/DayMarketRegistryBase.sol` (`_initializeMinedMarketIds`), or a factory from a deployment.
+  address already recorded in the market-id registry in `script/deploy/templates/royco-day-balancer-v3/DayMarketRegistryBase.sol` (`_marketIds`), or a factory from a deployment.
 - `--quote` — the pool's quote asset (e.g. USDC), the address the senior tranche must sort below.
-- `--name` — the market name (default `snUSD`); used as the marketId derivation seed.
+- `--name` — the market name (default `APYX`); used as the marketId derivation seed.
 - `--max-nonce` — search bound (default 10,000,000). Each nonce is a fair ~50/50 coin flip, so a hit is near-immediate.
 
 It prints the `marketId` (and the nonce and predicted senior-tranche address). Paste the `marketId` into

@@ -13,7 +13,7 @@ import { ERC4626_Chainlink_KernelSuite } from "../../oracles/ERC4626_Chainlink/E
 /**
  * @title Test_SeniorTrancheDepositWithdrawBase
  * @notice Abstract deposit/withdraw test suite for the SENIOR tranche, run against a real forked market. A concrete
- *         per-market test instantiates it by inheriting both this suite and a market fixture (e.g. `Neutrl_snUSD_Market`);
+ *         per-market test instantiates it by inheriting both this suite and a market fixture (e.g. `Apyx_apyUSD_Market`);
  *         both share `Test_KernelSuiteBase` as the deploy/setUp base.
  * @dev Covers three concerns: (A) deposits mint the correct shares, (B) deposit/withdraw limits from the
  *      coverage + liquidity utilization gates, and (C) the preview/max surface (previews simulate the real
@@ -24,7 +24,7 @@ import { ERC4626_Chainlink_KernelSuite } from "../../oracles/ERC4626_Chainlink/E
  *        `coverageUtilizationWAD` reaches the liquidation threshold.
  *      A senior deposit needs a junior coverage buffer to exist first, so tests seed JT before depositing ST.
  *
- *      Shared-asset caveat: ST and JT share one asset and the snUSD market prices both with one base->NAV feed, so the
+ *      Shared-asset caveat: ST and JT share one asset and the apyUSD market prices both with one base->NAV feed, so the
  *      `simulate*` hooks move both legs together. FIXED_TERM / self-liquidation-bonus tests are therefore best-effort:
  *      they attempt to reach the target state and `vm.skip` (with a reason) if a symmetric-PnL market cannot get there.
  */
@@ -268,7 +268,7 @@ abstract contract Test_SeniorTrancheDepositWithdrawBase is ERC4626_Chainlink_Ker
     /// @notice With the market's baseline `minLiquidityWAD == 0` the liquidity metric reads zero and never
     ///         gates a senior deposit (the zero-minimum-liquidity reduction).
     function test_deposit_liquidityGateInertAtBaseline() external {
-        // snUSD baseline has minLiquidity == 0, so the liquidity metric is 0 and never blocks a senior deposit.
+        // apyUSD baseline has minLiquidity == 0, so the liquidity metric is 0 and never blocks a senior deposit.
         _seedJT(200_000e18);
         assertEq(_stSynced().minLiquidityWAD, 0, "baseline minLiquidity must be 0");
 
@@ -296,7 +296,7 @@ abstract contract Test_SeniorTrancheDepositWithdrawBase is ERC4626_Chainlink_Ker
     ///         `maxDeposit` reports zero (best-effort on a market whose config can reach FIXED_TERM).
     function test_RevertIf_DepositInFixedTerm() external {
         if (!_tryEnterFixedTerm()) {
-            // snUSD runs with fixedTermDurationSeconds == 0 (permanently PERPETUAL), so FIXED_TERM is unreachable here.
+            // apyUSD runs with fixedTermDurationSeconds == 0 (permanently PERPETUAL), so FIXED_TERM is unreachable here.
             // The fixed-term deposit gate belongs to a state-machine suite on a market configured with a non-zero term.
             vm.skip(true);
             return;
@@ -422,7 +422,7 @@ abstract contract Test_SeniorTrancheDepositWithdrawBase is ERC4626_Chainlink_Ker
     /// @notice In a fixed-term market a senior redemption reverts with the exact fixed-term-gate error.
     function test_RevertIf_RedeemInFixedTerm() external {
         if (!_tryEnterFixedTerm()) {
-            vm.skip(true); // fixedTermDurationSeconds == 0 for snUSD => permanently PERPETUAL; see the deposit variant
+            vm.skip(true); // fixedTermDurationSeconds == 0 for apyUSD => permanently PERPETUAL; see the deposit variant
             return;
         }
         uint256 shares = ST.balanceOf(_stLp(0));

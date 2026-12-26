@@ -67,16 +67,18 @@ abstract contract Market_APYX is DayMarketRegistryBase {
                 )
             }),
             pool: GyroECLPPoolParams({
-                name: "Senior apyUSD / Senior SrRoyUSDC",
-                symbol: "srapyUSD/srsrRoyUSDC",
+                name: "Senior apyUSD / USDC",
+                symbol: "srapyUSD/USDC",
                 eclpParams: _exitLiquidityPrioritizedEclpParams(),
                 derivedEclpParams: _exitLiquidityPrioritizedDerivedEclpParams(),
                 swapFeePercentage: 10e14, // 10 bps, the pool swap fee every market previously inherited from the template policy
-                quoteAsset: SRROYUSDC_SENIOR_TRANCHE,
-                quoteAssetRateProvider: SRROYUSDC_KERNEL
+                quoteAsset: MAINNET_USDC,
+                quoteAssetRateProvider: address(0)
             }),
             poolInitialization: RoycoDayBalancerV3MarketDeploymentTemplate.PoolInitializationParams({
-                collateralAmount: 0, quoteAmount: 0.5e18, minLPTAssetsOut: 0
+                collateralAmount: 0,
+                quoteAmount: 1e6, // $1
+                minLPTAssetsOut: 0
             }),
             stEntryPointConfig: _defaultEntryPointTrancheConfig(),
             jtEntryPointConfig: _defaultEntryPointTrancheConfig(),

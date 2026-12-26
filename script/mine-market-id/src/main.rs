@@ -14,7 +14,7 @@
 //!   cargo run --release -- \
 //!     --factory 0x8a49E091fc78Ec84f8c75DB9508891F3Ea69f29A \
 //!     --quote   0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 \
-//!     --name    snUSD
+//!     --name    APYX
 //!
 //! Paste the printed marketId into `script/deploy/templates/royco-day-balancer-v3/DayMarketRegistryBase.sol` for the matching factory.
 
@@ -105,7 +105,7 @@ fn hex20(b: &[u8; 20]) -> String {
 fn main() {
     let mut factory: Option<[u8; 20]> = None;
     let mut quote: Option<[u8; 20]> = None;
-    let mut name = String::from("snUSD");
+    let mut name = String::from("APYX");
     let mut max_nonce: u64 = 10_000_000;
 
     let mut args = std::env::args().skip(1);

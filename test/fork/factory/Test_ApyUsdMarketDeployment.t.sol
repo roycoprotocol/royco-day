@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.28;
 
-import { IRateProvider } from "../../../lib/balancer-v3-monorepo/pkg/interfaces/contracts/solidity-utils/helpers/IRateProvider.sol";
 import { IVault } from "../../../lib/balancer-v3-monorepo/pkg/interfaces/contracts/vault/IVault.sol";
 import { TokenInfo, TokenType } from "../../../lib/balancer-v3-monorepo/pkg/interfaces/contracts/vault/VaultTypes.sol";
 import { GyroECLPPoolFactory } from "../../../lib/balancer-v3-monorepo/pkg/pool-gyro/contracts/GyroECLPPoolFactory.sol";
@@ -11,7 +10,7 @@ import { IERC20 } from "../../../lib/openzeppelin-contracts/contracts/token/ERC2
 import { Math } from "../../../lib/openzeppelin-contracts/contracts/utils/math/Math.sol";
 import { RoycoMarketSyncer } from "../../../lib/royco-periphery/src/syncer/RoycoMarketSyncer.sol";
 import { ERC4626SharePriceOracleParams } from "../../../script/config/DeploymentTypes.sol";
-import { ADMIN_ENTRY_POINT_ROLE, ADMIN_FACTORY_ROLE, JT_LP_ROLE, ST_LP_ROLE } from "../../../src/factory/Roles.sol";
+import { ADMIN_ENTRY_POINT_ROLE, ADMIN_FACTORY_ROLE } from "../../../src/factory/Roles.sol";
 import { RoycoAccessManager } from "../../../src/factory/RoycoAccessManager.sol";
 import { RoycoFactory } from "../../../src/factory/RoycoFactory.sol";
 import { RoycoFactoryGatekeeper } from "../../../src/factory/RoycoFactoryGatekeeper.sol";
@@ -20,11 +19,9 @@ import { BaseDeploymentTemplate } from "../../../src/factory/templates/base/Base
 import { IRoycoDayAccountant } from "../../../src/interfaces/IRoycoDayAccountant.sol";
 import { IRoycoDayEntryPoint } from "../../../src/interfaces/IRoycoDayEntryPoint.sol";
 import { IRoycoDayKernel } from "../../../src/interfaces/IRoycoDayKernel.sol";
-import { IRoycoVaultTranche } from "../../../src/interfaces/IRoycoVaultTranche.sol";
 import { AggregatorV3Interface } from "../../../src/interfaces/external/chainlink/AggregatorV3Interface.sol";
-import { IRoycoFactory } from "../../../src/interfaces/factory/IRoycoFactory.sol";
 import { IRoycoProtocolTemplate } from "../../../src/interfaces/factory/IRoycoProtocolTemplate.sol";
-import { NAV_UNIT, TRANCHE_UNIT } from "../../../src/libraries/Units.sol";
+import { NAV_UNIT } from "../../../src/libraries/Units.sol";
 import { ERC4626SharePriceOracle } from "../../../src/oracle/ERC4626SharePriceOracle.sol";
 import { DayMarketRegistry } from "../../../script/deploy/templates/royco-day-balancer-v3/DayMarketRegistry.sol";
 import { DayMarketConfig } from "../../../script/deploy/templates/royco-day-balancer-v3/DayMarketTypes.sol";
@@ -35,25 +32,20 @@ import { TemplateScaffold } from "../../utils/TemplateScaffold.sol";
 /// @title Test_ApyUsdMarketDeployment
 /// @notice Fork test for the APYX (apyUSD) market config: an 18-decimal apyUSD (ERC4626 over apxUSD) collateral
 ///         behind the share-price oracle composed with the 18-DECIMAL Chainlink apxUSD/USD exchange-rate feed — every
-///         other market's Chainlink leg is 8 decimals — whose LPT pool quotes in the srRoyUSDC senior tranche with
-///         the srRoyUSDC kernel as the leg's rate provider. Also pins the APYX economics no other config carries: a
-///         30-day fixed term and a ZERO senior self-liquidation bonus.
-/// @dev The config bakes the live test-environment srRoyUSDC addresses, which do not exist at this fork block, so
-///      setUp deploys the srRoyUSDC market from its own config first and points apyUSD's quote leg at it — the same
-///      composition the production deployment performs, executed end-to-end. Requires a mainnet fork. FAILS (env not
-///      found) when `MAINNET_RPC_URL` is unset, instead of silently passing.
+///         other market's Chainlink leg is 8 decimals — whose LPT pool quotes in USDC. Also pins the APYX
+///         economics no other config carries: a 30-day fixed term and a ZERO senior self-liquidation bonus.
+/// @dev Requires a mainnet fork. FAILS (env not found) when `MAINNET_RPC_URL` is unset, instead of silently passing.
 contract Test_ApyUsdMarketDeployment is Test {
     using Math for uint256;
 
-    uint256 internal constant FORK_BLOCK = 25_400_000;
-    address internal constant GYRO_ECLP_POOL_FACTORY = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
+    uint256 internal constant FORK_BLOCK = 26_714_000;
+    address internal constant GYRO_ECLP_POOL_FACTORY = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
 
     /// @dev The market's real mainnet contract set, cross-checked on-chain in setUp so a config drift fails loudly
     address internal constant APYUSD_VAULT = 0x38EEb52F0771140d10c4E9A9a72349A329Fe8a6A; // ERC4626 over apxUSD, 18 decimals
     address internal constant APXUSD_USD_FEED = 0x651b101f72F82630cf59c68E6EE4305aFBd3B1F5; // Chainlink exchange rate, 18 decimals
 
-    /// @dev The upstream market's collateral, funding the deployer's senior-share mint
-    address internal constant SRROYUSDC_VAULT = 0xcD9f5907F92818bC06c9Ad70217f089E190d2a32;
+    address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48; // pool quote asset, 6 decimals
 
     RoycoAccessManager internal am;
     RoycoFactoryGatekeeper internal gatekeeper;
@@ -68,14 +60,8 @@ contract Test_ApyUsdMarketDeployment is Test {
     address internal FACTORY_ADMIN = makeAddr("FACTORY_ADMIN");
     address internal DEPLOYER = makeAddr("DEPLOYER");
 
-    /// @dev The srRoyUSDC market this scaffold stands up as the quote-side dependency
-    address internal upstreamSt;
-    address internal upstreamJt;
-    address internal upstreamKernel;
-
     /// @dev Stable SEEDS, not final ids: `buildMarketParams` mines each id so the market's ST proxy sorts below its
     ///      quote asset, against the full params and the deploying account
-    bytes32 internal constant SRROYUSDC_MARKET_ID_SEED = keccak256("SRROYUSDC_UPSTREAM_SEED");
     bytes32 internal constant APYUSD_MARKET_ID_SEED = keccak256("APYUSD_TEST_SEED");
 
     function setUp() public {
@@ -103,7 +89,6 @@ contract Test_ApyUsdMarketDeployment is Test {
         bytes4[] memory ydmSelectors = new bytes4[](1);
         ydmSelectors[0] = BaseDeploymentTemplate.setYieldDistributionModels.selector;
         am.setTargetFunctionRole(address(template), ydmSelectors, ADMIN_FACTORY_ROLE);
-        // Both markets run AdaptiveCurve_V2, so one registration serves the upstream and the apyUSD deployment
         am.grantRole(ADMIN_FACTORY_ROLE, address(scaffold.ydms), 0);
         scaffold.ydms.registerModels();
 
@@ -118,63 +103,16 @@ contract Test_ApyUsdMarketDeployment is Test {
         ERC4626SharePriceOracleParams memory p = abi.decode(cfg.oracle.specificParams, (ERC4626SharePriceOracleParams));
         assertEq(p.baseAssetToNavAssetFeed, APXUSD_USD_FEED, "config feed != Chainlink apxUSD/USD");
         assertEq(AggregatorV3Interface(APXUSD_USD_FEED).decimals(), 18, "the apxUSD/USD feed is expected to be 18 decimals");
-
-        // Stand up the quote-side dependency: the srRoyUSDC market, then real senior shares for the deployer
-        _deployUpstreamSrRoyUsdc();
-        _mintUpstreamSeniorShares();
-    }
-
-    // ─── upstream (srRoyUSDC) helpers ───
-
-    /// @dev Deploys the srRoyUSDC market from its own config, exactly as Test_SrRoyUsdcMarketDeployment does: the
-    ///      ERC4626 share-price oracle is deployed directly and the 18-decimal frxUSD genesis seed is dealt
-    function _deployUpstreamSrRoyUsdc() internal {
-        DayMarketConfig memory cfg = registry.getDayMarketConfig("srRoyUSDC");
-        cfg.oracle.deployed = address(
-            _newErc4626Oracle(cfg.collateralAsset, cfg.oracle.specificParams)
-        );
-        cfg.roycoBlacklist = roycoBlacklist;
-        deal(cfg.pool.quoteAsset, DEPLOYER, cfg.poolInitialization.quoteAmount);
-        vm.prank(DEPLOYER);
-        IERC20(cfg.pool.quoteAsset).approve(address(template), cfg.poolInitialization.quoteAmount);
-
-        bytes memory params = abi.encode(marketBuilder.buildMarketParams(cfg, SRROYUSDC_MARKET_ID_SEED, address(factory), DEPLOYER));
-        vm.prank(DEPLOYER);
-        IRoycoProtocolTemplate.DeploymentResult memory r = factory.executeMarketDeployment(address(template), params);
-        upstreamSt = r.seniorTranche;
-        upstreamJt = r.juniorTranche;
-        upstreamKernel = r.kernel;
-    }
-
-    /// @dev Mints REAL upstream senior shares to the deployer through the tranches themselves: junior first, so the
-    ///      20% coverage requirement opens senior capacity, then the senior deposit that funds the apyUSD genesis
-    ///      seed. The senior mint stays small enough that half its NAV fits the upstream market's 50% market-making
-    ///      floor against its ~$1 genesis pool depth, while still covering the ST-share seed
-    function _mintUpstreamSeniorShares() internal {
-        am.grantRole(JT_LP_ROLE, DEPLOYER, 0);
-        am.grantRole(ST_LP_ROLE, DEPLOYER, 0);
-
-        uint256 jtAssets = 10e6;
-        uint256 stAssets = 1.5e6;
-        deal(SRROYUSDC_VAULT, DEPLOYER, jtAssets + stAssets);
-
-        vm.startPrank(DEPLOYER);
-        IERC20(SRROYUSDC_VAULT).approve(upstreamJt, jtAssets);
-        IRoycoVaultTranche(upstreamJt).deposit(TRANCHE_UNIT.wrap(jtAssets), DEPLOYER);
-        IERC20(SRROYUSDC_VAULT).approve(upstreamSt, stAssets);
-        IRoycoVaultTranche(upstreamSt).deposit(TRANCHE_UNIT.wrap(stAssets), DEPLOYER);
-        vm.stopPrank();
+        assertEq(cfg.pool.quoteAsset, USDC, "config quote != USDC");
+        assertEq(cfg.pool.quoteAssetRateProvider, address(0), "a plain-stable quote must carry no rate provider");
     }
 
     // ─── apyUSD helpers ───
 
-    /// @dev The APYX config with its deploy-time seams resolved for THIS scaffold: the quote leg re-pointed at the
-    ///      upstream market just deployed (the config bakes live test-env addresses that don't exist at the fork
-    ///      block), and the ERC4626 share-price oracle deployed directly, exactly as the script's oracle phase does
+    /// @dev The APYX config with its deploy-time seam resolved for THIS scaffold: the ERC4626 share-price oracle
+    ///      deployed directly, exactly as the script's oracle phase does
     function _apyUsdConfig() internal returns (DayMarketConfig memory cfg) {
         cfg = registry.getDayMarketConfig("APYX");
-        cfg.pool.quoteAsset = upstreamSt;
-        cfg.pool.quoteAssetRateProvider = upstreamKernel;
         cfg.oracle.deployed = address(
             _newErc4626Oracle(cfg.collateralAsset, cfg.oracle.specificParams)
         );
@@ -182,12 +120,11 @@ contract Test_ApyUsdMarketDeployment is Test {
         _fundPoolSeed(cfg);
     }
 
-    /// @dev The genesis seed is pulled from the deployment caller: the quote leg is upstream ST SHARES, minted for
-    ///      real in setUp, so only the approval is granted here
+    /// @dev The genesis seed is pulled from the deployment caller, which must hold the USDC and approve the template
     function _fundPoolSeed(DayMarketConfig memory _cfg) internal {
-        assertGe(IERC20(upstreamSt).balanceOf(DEPLOYER), _cfg.poolInitialization.quoteAmount, "deployer must hold the upstream ST seed");
+        deal(USDC, DEPLOYER, _cfg.poolInitialization.quoteAmount);
         vm.prank(DEPLOYER);
-        IERC20(upstreamSt).approve(address(template), _cfg.poolInitialization.quoteAmount);
+        IERC20(USDC).approve(address(template), _cfg.poolInitialization.quoteAmount);
     }
 
     function _deploy() internal returns (IRoycoProtocolTemplate.DeploymentResult memory) {
@@ -200,10 +137,9 @@ contract Test_ApyUsdMarketDeployment is Test {
     // DEPLOYMENT WIRING (the apyUSD deltas)
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// @notice The apyUSD pool quotes in the upstream srRoyUSDC senior tranche, registered WITH_RATE against the
-    ///         upstream KERNEL — a market's kernel is the canonical rate provider for its senior share — while
-    ///         apyUSD's own senior leg is rated by its own kernel, and neither leg pays Balancer yield fees
-    function test_ExecuteMarketDeployment_QuoteLegIsTheUpstreamSeniorTranche() external {
+    /// @notice The apyUSD pool quotes in USDC, registered STANDARD with no rate provider, while the senior leg is
+    ///         rated by the market's own kernel, and neither leg pays Balancer yield fees
+    function test_ExecuteMarketDeployment_QuoteLegIsStandardUsdc() external {
         IRoycoProtocolTemplate.DeploymentResult memory r = _deploy();
         address pool = IRoycoDayKernel(r.kernel).lptAsset();
 
@@ -211,19 +147,14 @@ contract Test_ApyUsdMarketDeployment is Test {
         (IERC20[] memory tokens, TokenInfo[] memory info,,) = vault.getPoolTokenInfo(pool);
         assertEq(tokens.length, 2, "pool token count");
         assertEq(address(tokens[0]), r.seniorTranche, "senior leg must be token0");
-        assertEq(address(tokens[1]), upstreamSt, "quote leg must be the upstream senior tranche");
+        assertEq(address(tokens[1]), USDC, "quote leg must be USDC");
 
         assertTrue(info[0].tokenType == TokenType.WITH_RATE, "senior leg not WITH_RATE");
         assertEq(address(info[0].rateProvider), r.kernel, "senior rate provider != own kernel");
-        assertTrue(info[1].tokenType == TokenType.WITH_RATE, "quote leg not WITH_RATE");
-        assertEq(address(info[1].rateProvider), upstreamKernel, "quote rate provider != upstream kernel");
+        assertTrue(info[1].tokenType == TokenType.STANDARD, "quote leg not STANDARD");
+        assertEq(address(info[1].rateProvider), address(0), "a plain-stable quote must carry no rate provider");
         assertFalse(info[0].paysYieldFees, "senior leg must not pay Balancer yield fees");
         assertFalse(info[1].paysYieldFees, "quote leg must not pay Balancer yield fees");
-
-        // The upstream kernel's live rate marks the NAV-backed senior share the pool prices its quote leg with
-        uint256 rate = IRateProvider(upstreamKernel).getRate();
-        assertGe(rate, 1e18, "upstream ST rate below the WAD floor");
-        assertLt(rate, 1.5e18, "upstream ST rate implausibly high");
     }
 
     /// @notice The kernel wires the apyUSD collateral stack, and the share-price oracle composes correctly through
@@ -234,7 +165,7 @@ contract Test_ApyUsdMarketDeployment is Test {
 
         IRoycoDayKernel kernel = IRoycoDayKernel(r.kernel);
         assertEq(kernel.collateralAsset(), APYUSD_VAULT, "kernel collateral != apyUSD vault");
-        assertEq(kernel.quoteAsset(), upstreamSt, "kernel quote != upstream senior tranche");
+        assertEq(kernel.quoteAsset(), USDC, "kernel quote != USDC");
 
         ERC4626SharePriceOracle oracle = ERC4626SharePriceOracle(kernel.getCollateralAssetOracle());
         assertEq(oracle.COLLATERAL_ASSET(), APYUSD_VAULT, "oracle collateral != market collateral");
@@ -268,19 +199,18 @@ contract Test_ApyUsdMarketDeployment is Test {
         assertEq(IRoycoDayKernel(r.kernel).getState().stSelfLiquidationBonusWAD, 0, "the sheet grants APYX no self-liquidation bonus");
     }
 
-    /// @notice The genesis seed lands in TRANCHE SHARES: the pool opens with quote-only depth paid in upstream ST,
-    ///         the dead-share lock is parked, and the deployer's upstream ST balance funds exactly the seed
-    function test_ExecuteMarketDeployment_GenesisSeedPaidInUpstreamSeniorShares() external {
+    /// @notice The pool opens with quote-only depth: the full USDC seed paid by the deployer, with the dead-share lock
+    ///         parked and the deployer holding the rest of the genesis shares
+    function test_ExecuteMarketDeployment_GenesisSeedPaidInUsdc() external {
         DayMarketConfig memory cfg = registry.getDayMarketConfig("APYX");
-        uint256 stBalanceBefore = IERC20(upstreamSt).balanceOf(DEPLOYER);
         IRoycoProtocolTemplate.DeploymentResult memory r = _deploy();
         address pool = IRoycoDayKernel(r.kernel).lptAsset();
 
         IVault vault = IVault(address(GyroECLPPoolFactory(GYRO_ECLP_POOL_FACTORY).getVault()));
         (,, uint256[] memory balances,) = vault.getPoolTokenInfo(pool);
         assertEq(balances[0], 0, "quote-only seed must leave the senior leg empty");
-        assertEq(balances[1], cfg.poolInitialization.quoteAmount, "quote leg must hold the full ST-share seed");
-        assertEq(IERC20(upstreamSt).balanceOf(DEPLOYER), stBalanceBefore - cfg.poolInitialization.quoteAmount, "seed must be paid by the deployer");
+        assertEq(balances[1], cfg.poolInitialization.quoteAmount, "quote leg must hold the full USDC seed");
+        assertEq(IERC20(USDC).balanceOf(DEPLOYER), 0, "seed must be paid by the deployer");
 
         uint256 deadShares = template.DEAD_SHARES();
         assertEq(IERC20(r.liquidityProviderTranche).balanceOf(template.DEAD_ADDRESS()), deadShares, "dead-share lock must be parked");
@@ -299,7 +229,7 @@ contract Test_ApyUsdMarketDeployment is Test {
             op.queryMode,
             op.baseAssetToNavAssetFeed,
             op.minDeviationWAD,
-            op.lastUpdate,
+            uint32(block.timestamp), // attested at deploy time: the config value expires with its fork block
             op.chainlinkOracleStalenessThresholdSeconds,
             op.vaultSharePriceStalenessThresholdSeconds
         );

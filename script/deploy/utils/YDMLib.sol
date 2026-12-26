@@ -40,7 +40,7 @@ library YDMLib {
         return string.concat("ADAPTIVE_CURVE_V2_", Strings.toString(_speedPerYear));
     }
 
-    /// @notice The deployment salt for a V2 speed variant instance in a tranche slot
+    /// @notice The un-namespaced salt for a V2 speed variant instance in a tranche slot
     function adaptiveV2VariantSalt(bytes32 _slotTag, uint256 _speedPerYear) internal pure returns (bytes32) {
         if (_speedPerYear == 100) return keccak256(abi.encodePacked("ROYCO_YDM__", _slotTag, uint8(YDMType.AdaptiveCurve_V2)));
         return keccak256(abi.encodePacked("ROYCO_YDM__", _slotTag, uint8(YDMType.AdaptiveCurve_V2), "_SPEED_", _speedPerYear));

@@ -11,6 +11,7 @@ import { RoycoBlacklist } from "../../../src/auth/RoycoBlacklist.sol";
 import { IRoycoLiquidityProviderTranche } from "../../../src/interfaces/IRoycoLiquidityProviderTranche.sol";
 import { MarketDeploymentValidationLogic } from "../../../src/libraries/logic/factory/MarketDeploymentValidationLogic.sol";
 import { RoycoDayTestBase } from "../../utils/RoycoDayTestBase.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /**
  * @title Test_DustSeedQuoteOnlyDeposits
@@ -26,27 +27,27 @@ import { RoycoDayTestBase } from "../../utils/RoycoDayTestBase.sol";
  *         (`collateralAmount: 0`, how the live market shipped) leaves the senior balance at zero and every
  *         subsequent quote-only LP deposit panics.
  *
- *         Both cases deploy the snUSD market config end to end through the pipeline (config registry -> factory
+ *         Both cases deploy the apyUSD market config end to end through the pipeline (config registry -> factory
  *         -> template -> kernel genesis seed) varying ONLY `poolInitialization.collateralAmount`, then EXECUTE a
  *         real quote-only `depositMultiAsset` as the fixture's LP-role holder.
  *
  * @dev Requires env `MAINNET_RPC_URL` and (optionally) `FORK_BLOCK`, like `Test_DayMarketDeployment`.
  */
 contract Test_DustSeedQuoteOnlyDeposits is RoycoDayTestBase {
-    address internal constant BALANCER_V3_VAULT = 0xbA1333333333a1BA1108E8412f11850A5C319bA9;
+    address internal constant BALANCER_V3_VAULT = 0xFF00009C1A83Ec25434522ef355b99e9a70000FF;
 
     /// @dev Pool token registration order (a venue-initialization invariant mirrored from the kernel's venue logic)
     uint256 internal constant ST_SHARE_POOL_INDEX = 0;
     uint256 internal constant QUOTE_ASSET_POOL_INDEX = 1;
 
     /// @dev A quote-only follow-up deposit sized inside the pool's 5x unbalanced invariant-ratio bound
-    ///      (the snUSD config seeds $1 of USDC) and above the Vault's 1e6 scaled18 minimum trade amount
+    ///      (the apyUSD config seeds $1 of USDC) and above the Vault's 1e6 scaled18 minimum trade amount
     uint256 internal constant QUOTE_ONLY_DEPOSIT = 0.5e6; // $0.50 USDC
 
     function _forkConfiguration() internal view override returns (uint256 forkBlock, string memory forkRpcUrl) {
         // No skip: the suite FAILS (env not found) when MAINNET_RPC_URL is unset, instead of silently passing
         forkRpcUrl = vm.envString("MAINNET_RPC_URL");
-        forkBlock = vm.envOr("FORK_BLOCK", uint256(25_400_000));
+        forkBlock = vm.envOr("FORK_BLOCK", uint256(26_714_000));
     }
 
     function setUp() public {
@@ -54,13 +55,13 @@ contract Test_DustSeedQuoteOnlyDeposits is RoycoDayTestBase {
         _setUpRoyco();
     }
 
-    /// @dev Deploys the snUSD market through the real pipeline with the given genesis collateral seed, funding
+    /// @dev Deploys the apyUSD market through the real pipeline with the given genesis collateral seed, funding
     ///      the deployer's seed legs exactly like the script flow, and returns the market surfaces under test
     function _deployMarketWithCollateralSeed(uint256 _collateralSeed)
         internal
         returns (IRoycoLiquidityProviderTranche lpt, address pool, address quoteAsset)
     {
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         cfg.poolInitialization.collateralAmount = _collateralSeed;
 
         // The deployment validation only admits a collateral seed leg on a market that requires no junior
@@ -145,7 +146,7 @@ contract Test_DustSeedQuoteOnlyDeposits is RoycoDayTestBase {
     function test_CollateralSeed_RejectedOnMarketsRequiringJuniorCoverage() public {
         DeployMarketComponent market = _marketComponent();
 
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         cfg.poolInitialization.collateralAmount = 1; // keep the config's standard nonzero minCoverageWAD
         cfg.roycoBlacklist = address(new RoycoBlacklist(BLACKLIST_OWNER, address(0), new address[](0)));
         deal(cfg.pool.quoteAsset, DEPLOYER.addr, cfg.poolInitialization.quoteAmount);

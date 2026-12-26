@@ -40,7 +40,7 @@ library TemplateScaffold {
         r.impls = implsComponent.deployImplementationSet();
 
         r.template = RoycoDayBalancerV3MarketDeploymentTemplate(deployTemplateFor(_am, _factory, r.impls));
-        r.ydms = new DeployYDMsComponent(address(r.template));
+        r.ydms = new DeployYDMsComponent(false, address(r.template));
 
         // The market component here is only the param builder + oracle deployer for these suites — they execute the
         // factory call themselves, so the periphery upstream legs are deliberately unset

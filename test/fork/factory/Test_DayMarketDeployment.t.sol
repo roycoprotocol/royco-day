@@ -54,30 +54,31 @@ import { NAV_UNIT, TRANCHE_UNIT } from "../../../src/libraries/Units.sol";
 import { RoycoLiquidityProviderTranche } from "../../../src/tranches/RoycoLiquidityProviderTranche.sol";
 import { AdaptiveCurveYDM_V2 } from "../../../src/ydm/AdaptiveCurveYDM_V2.sol";
 import { RoycoDayTestBase } from "../../utils/RoycoDayTestBase.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /**
  * @title Test_DayMarketDeployment
- * @notice End-to-end deployment test: runs the real deployment pipeline against a mainnet fork to deploy a full Day snUSD
+ * @notice End-to-end deployment test: runs the real deployment pipeline against a mainnet fork to deploy a full Day apyUSD
  *         market on the real Balancer V3 + Gyro E-CLP infra, then rigorously asserts every parameter, linkage, and
  *         AccessManager auth wiring.
  * @dev Scope: deploy + static assertions (no deposits/syncs). The BPT oracle is deployed by the template through the
- *      real Balancer E-CLP LP oracle factory and injected into the kernel (asserted here); the RedStone feed is the real
- *      (uncalled at deploy) base->NAV oracle. The ST/JT asset is the real snUSD ERC4626 vault (answers
+ *      real Balancer E-CLP LP oracle factory and injected into the kernel (asserted here); the Chainlink apxUSD/USD feed is the real
+ *      (uncalled at deploy) base->NAV oracle. The ST/JT asset is the real apyUSD ERC4626 vault (answers
  *      `decimals()`/`asset()` on the fork); the E-CLP curve params are a known-good set copied from Balancer's
  *      pool-gyro test util (the Gyro `create` validates them).
  *
  *      Requires env `MAINNET_RPC_URL` and (optionally) `FORK_BLOCK` (a block where the Gyro factory, Balancer V3 vault,
- *      E-CLP LP oracle factory, snUSD vault, USDC, and the RedStone feed all have code). Without an RPC the suite FAILS
+ *      E-CLP LP oracle factory, apyUSD vault, USDC, and the Chainlink apxUSD/USD feed all have code). Without an RPC the suite FAILS
  *      (no silent skip).
  */
 contract Test_DayMarketDeployment is RoycoDayTestBase {
-    // ── Real mainnet addresses (snUSD market) ────────────────────────────────────────────────────────────────────
-    address internal constant SNUSD_VAULT = 0x08EFCC2F3e61185D0EA7F8830B3FEc9Bfa2EE313; // ST/JT ERC4626 asset
-    address internal constant NUSD_REDSTONE_ORACLE = 0x5e7281f74e74D76347f0b8f4a36Fd3cb29c19d95; // base->NAV feed
+    // ── Real mainnet addresses (apyUSD market) ────────────────────────────────────────────────────────────────────
+    address internal constant APYUSD_VAULT = 0x38EEb52F0771140d10c4E9A9a72349A329Fe8a6A; // ST/JT ERC4626 asset
+    address internal constant APXUSD_USD_FEED = 0x651b101f72F82630cf59c68E6EE4305aFBd3B1F5; // base->NAV feed
     address internal constant MAINNET_USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48; // pool quote asset
     address internal constant FACTORY_ADMIN = 0x7c405bbD131e42af506d14e752f2e59B19D49997; // ROOT_MULTISIG
 
-    // Expected values asserted against the config-file `snUSD` market config.
+    // Expected values asserted against the config-file `apyUSD` market config.
     uint64 internal constant TARGET_UTIL = 0.9e18;
     uint256 internal constant SWAP_FEE = 1e14; // 1 bp
 
@@ -93,8 +94,8 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         // No skip: the suite FAILS (env not found) when MAINNET_RPC_URL is unset, instead of silently passing.
         forkRpcUrl = vm.envString("MAINNET_RPC_URL");
         // A block where the Gyro E-CLP factory (deployed ~24.2M), the Balancer V3 vault, the E-CLP LP oracle factory,
-        // the snUSD vault, USDC, and the RedStone nUSD feed all have code. Overridable via the FORK_BLOCK env var.
-        forkBlock = vm.envOr("FORK_BLOCK", uint256(25_400_000));
+        // the apyUSD vault, USDC, and the Chainlink apxUSD/USD feed all have code. Overridable via the FORK_BLOCK env var.
+        forkBlock = vm.envOr("FORK_BLOCK", uint256(26_714_000));
     }
 
     function setUp() public {
@@ -107,10 +108,10 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         // Every market launches with genesis pool liquidity, pulled from the configured funder. In the script flow the
         // funder is the broadcasting deployer, which approves the template from inside the broadcast, so the suite only
         // has to make sure that deployer actually holds the quote.
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         deal(cfg.pool.quoteAsset, DEPLOYER.addr, cfg.poolInitialization.quoteAmount);
 
-        // Deploy the Day-shaped SNUSD market end to end through the real pipeline, sourcing the market config from
+        // Deploy the Day-shaped baseline market end to end through the real pipeline, sourcing the market config from
         // the registry (single source of truth) — not an inline test fixture.
         DeploymentResult memory result = _deployMarketThroughPipeline(cfg);
         _setDeployedMarket(result);
@@ -173,13 +174,13 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         assertTrue(LPT.TRANCHE_TYPE() == TrancheType.LIQUIDITY_PROVIDER, "LPT type");
     }
 
-    /// @notice ST/JT coinvest the snUSD vault as the kernel's single collateral asset and the LPT holds the Gyro E-CLP BPT
+    /// @notice ST/JT coinvest the apyUSD vault as the kernel's single collateral asset and the LPT holds the Gyro E-CLP BPT
     function test_Linkage_TrancheAssets() public view {
         // The kernel carries ONE collateral asset for both coinvested tranches (ST_ASSET/JT_ASSET collapsed).
-        assertEq(KERNEL.collateralAsset(), SNUSD_VAULT, "kernel collateral asset");
+        assertEq(KERNEL.collateralAsset(), APYUSD_VAULT, "kernel collateral asset");
         assertEq(KERNEL.lptAsset(), POOL, "kernel LPT asset == pool");
-        assertEq(ST.asset(), SNUSD_VAULT, "ST asset");
-        assertEq(JT.asset(), SNUSD_VAULT, "JT asset");
+        assertEq(ST.asset(), APYUSD_VAULT, "ST asset");
+        assertEq(JT.asset(), APYUSD_VAULT, "JT asset");
         assertEq(LPT.asset(), POOL, "LPT asset == pool");
     }
 
@@ -264,7 +265,7 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
     // 6. ACCOUNTANT CONFIG + 7. KERNEL / TRANCHE PARAMETERS
     // ════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
-    /// @notice Every accountant parameter matches the snUSD market config file, the single source of truth
+    /// @notice Every accountant parameter matches the apyUSD market config file, the single source of truth
     function test_Accountant_ConfigMatchesMarketConfigFile() public view {
         IRoycoDayAccountant.RoycoDayAccountantState memory s = ACCOUNTANT.getState();
         assertEq(s.minCoverageWAD, 0.1e18, "minCoverage");
@@ -288,7 +289,7 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         assertEq(ks.stSelfLiquidationBonusWAD, 0.005e18, "stSelfLiquidationBonus");
 
         // Tranche metadata is per-market config: assert against the config file itself so a rename never stales this
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         assertEq(ST.name(), cfg.stParams.name, "ST name");
         assertEq(ST.symbol(), cfg.stParams.symbol, "ST symbol");
         assertEq(LPT.symbol(), cfg.lptParams.symbol, "LPT symbol");
@@ -360,7 +361,7 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         assertEq(ENTRY_POINT.ROYCO_FACTORY(), address(FACTORY), "entry point factory binding");
         assertEq(AccessManagedUpgradeable(address(ENTRY_POINT)).authority(), address(ACCESS_MANAGER), "entry point authority");
 
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         _assertEntryPointConfig(address(ST), cfg.stEntryPointConfig, "ST");
         _assertEntryPointConfig(address(JT), cfg.jtEntryPointConfig, "JT");
         _assertEntryPointConfig(address(LPT), cfg.lptEntryPointConfig, "LPT");
@@ -581,7 +582,7 @@ contract Test_DayMarketDeployment is RoycoDayTestBase {
         KERNEL.setProtocolFeeRecipient(address(0xBAD));
     }
 
-    /// @notice snUSD tranche deposits are gated by ST_LP_ROLE: a random address reverts on auth before any value check
+    /// @notice apyUSD tranche deposits are gated by ST_LP_ROLE: a random address reverts on auth before any value check
     function test_RevertIf_NonLPDepositsIntoSeniorTranche() public {
         vm.prank(address(0xBAD));
         vm.expectRevert(abi.encodeWithSelector(IAccessManaged.AccessManagedUnauthorized.selector, address(0xBAD)));
@@ -636,7 +637,7 @@ contract Test_DayMarketDeployment_GenesisSeedBoundary is RoycoDayTestBase {
     function _forkConfiguration() internal view override returns (uint256 forkBlock, string memory forkRpcUrl) {
         // No skip: the suite FAILS (env not found) when MAINNET_RPC_URL is unset, instead of silently passing.
         forkRpcUrl = vm.envString("MAINNET_RPC_URL");
-        forkBlock = vm.envOr("FORK_BLOCK", uint256(25_400_000));
+        forkBlock = vm.envOr("FORK_BLOCK", uint256(26_714_000));
     }
 
     /// @dev Fork + wallets + script only: each test runs its own deployment with a modified genesis seed
@@ -644,9 +645,9 @@ contract Test_DayMarketDeployment_GenesisSeedBoundary is RoycoDayTestBase {
         _setUpRoyco();
     }
 
-    /// @dev The snUSD market config repointed at the funded deployer with the specified quote-only genesis seed
+    /// @dev The apyUSD market config repointed at the funded deployer with the specified quote-only genesis seed
     function _seededConfig(uint256 _quoteAmount) internal returns (DayMarketConfig memory cfg) {
-        cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         cfg.poolInitialization.quoteAmount = _quoteAmount;
         // This path deploys the market directly (bypassing the pipeline base that injects the blacklist), so supply
         // the mandatory per-market blacklist here
@@ -664,7 +665,7 @@ contract Test_DayMarketDeployment_GenesisSeedBoundary is RoycoDayTestBase {
     function test_RevertIf_DustGenesisSeedMintsFewerThanDeadShares() public {
         DayMarketConfig memory cfg = _seededConfig(1);
         DeployMarketComponent market = _marketComponent();
-        try market.deployMarket(cfg, MARKET_REGISTRY.getMarketId("snUSD", CHAIN.factory), DEPLOYER.privateKey) {
+        try market.deployMarket(cfg, MARKET_REGISTRY.getMarketId(BaselineMarket.NAME, CHAIN.factory), DEPLOYER.privateKey) {
             fail("a dust genesis seed minting fewer than DEAD_SHARES must revert the deployment");
         } catch (bytes memory err) {
             bytes4 sel;

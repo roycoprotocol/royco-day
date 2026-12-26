@@ -5,6 +5,7 @@ import { DeploymentResult, IdleCDOTranchePriceOracleParams, OracleType } from ".
 import { DayMarketConfig } from "../../../script/deploy/templates/royco-day-balancer-v3/DayMarketTypes.sol";
 import { NAV_UNIT, TRANCHE_UNIT, toNAVUnits, toTrancheUnits } from "../../../src/libraries/Units.sol";
 import { IdleCDO_Chainlink_KernelSuite } from "../oracles/IdleCDO_Chainlink/IdleCDO_Chainlink_KernelSuite.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /**
  * @title Pareto_FalconXUSDC_AA
@@ -39,7 +40,7 @@ contract Pareto_FalconXUSDC_AA is IdleCDO_Chainlink_KernelSuite {
 
     function getTestConfig() public pure override returns (TestConfig memory) {
         return TestConfig({
-            forkBlock: 25_400_000,
+            forkBlock: 26_714_000,
             forkRpcUrlEnvVar: "MAINNET_RPC_URL",
             stAsset: AA_TRANCHE_TOKEN,
             jtAsset: AA_TRANCHE_TOKEN,
@@ -50,9 +51,9 @@ contract Pareto_FalconXUSDC_AA is IdleCDO_Chainlink_KernelSuite {
     }
 
     function _deployKernelAndMarket() internal override returns (DeploymentResult memory) {
-        // Clone the registered snUSD market shape (same 18-decimal collateral over a USDC quote pool) and swap in
+        // Clone the registered baseline market shape (same 18-decimal collateral over a USDC quote pool) and swap in
         // the CDO AA tranche collateral with its composed virtual-price oracle, deployed by the script itself
-        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig("snUSD");
+        DayMarketConfig memory cfg = MARKET_REGISTRY.getDayMarketConfig(BaselineMarket.NAME);
         cfg.collateralAsset = AA_TRANCHE_TOKEN;
         cfg.oracle.oracleType = OracleType.IdleCDOTranchePrice;
         cfg.oracle.specificParams = abi.encode(

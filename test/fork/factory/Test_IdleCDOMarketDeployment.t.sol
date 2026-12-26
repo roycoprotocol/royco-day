@@ -32,6 +32,7 @@ import { NAV_UNIT } from "../../../src/libraries/Units.sol";
 import { IdleCDOTranchePriceOracle } from "../../../src/oracle/IdleCDOTranchePriceOracle.sol";
 import { FactoryScaffold } from "../../utils/FactoryScaffold.sol";
 import { TemplateScaffold } from "../../utils/TemplateScaffold.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /// @title Test_IdleCDOMarketDeployment
 /// @notice Fork test for the single Day template (`RoycoDayBalancerV3MarketDeploymentTemplate`) deployed against a
@@ -46,9 +47,9 @@ contract Test_IdleCDOMarketDeployment is Test {
     /// @dev The address that supplies each market's genesis pool liquidity in this suite
     using Math for uint256;
 
-    uint256 internal constant FORK_BLOCK = 25_400_000;
-    address internal constant GYRO_ECLP_POOL_FACTORY = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
-    address internal constant ECLP_LP_ORACLE_FACTORY = 0x301EDe5Fd4f9d7266B09c3A2E38F97776447154B;
+    uint256 internal constant FORK_BLOCK = 26_714_000;
+    address internal constant GYRO_ECLP_POOL_FACTORY = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
+    address internal constant ECLP_LP_ORACLE_FACTORY = 0x38c0CD8D4A868c7123E0E2eC1C0fAD8614E1E1D9;
 
     /// @dev IdleCDO contract address (Pareto Falconx Prime Brokerage Vault)
     address internal constant PARETO_FALCONX_CDO = 0x433D5B175148dA32Ffe1e1A37a939E1b7e79be4d;
@@ -67,7 +68,7 @@ contract Test_IdleCDOMarketDeployment is Test {
     uint32 internal constant FEED_STALENESS_THRESHOLD_SECONDS = 48 hours;
     uint32 internal constant CDO_PRICE_STALENESS_THRESHOLD_SECONDS = 8 days;
 
-    address internal constant SNUSD_VAULT = 0x08EFCC2F3e61185D0EA7F8830B3FEc9Bfa2EE313; // non-tranche collateral for the guard test
+    address internal constant APYUSD_VAULT = 0x38EEb52F0771140d10c4E9A9a72349A329Fe8a6A; // non-tranche collateral for the guard test
 
     RoycoAccessManager internal am;
     RoycoFactoryGatekeeper internal gatekeeper;
@@ -122,6 +123,7 @@ contract Test_IdleCDOMarketDeployment is Test {
         // The template deploys every market contract itself, so the script only builds the params (`buildMarketParams`).
         TemplateScaffold.Result memory scaffold = TemplateScaffold.standUp(am, factory);
         registry = scaffold.registry;
+        BaselineMarket.register(registry);
         marketBuilder = scaffold.market;
         template = scaffold.template;
 
@@ -167,10 +169,10 @@ contract Test_IdleCDOMarketDeployment is Test {
         IERC20(_cfg.pool.quoteAsset).approve(address(template), _cfg.poolInitialization.quoteAmount);
     }
 
-    /// @dev Clones the snUSD market config in memory and swaps in the CDO AA tranche collateral + its proxied
+    /// @dev Clones the baseline market config in memory and swaps in the CDO AA tranche collateral + its proxied
     ///      virtual-price oracle. The direct-template path must supply the deployed oracle itself (the `deploy()` flow resolves it).
     function _marketConfig() internal returns (DayMarketConfig memory cfg) {
-        cfg = registry.getDayMarketConfig("snUSD");
+        cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
         cfg.collateralAsset = AA_TRANCHE_TOKEN;
         cfg.oracle.deployed = _deployIdleOracle(AA_TRANCHE_TOKEN);
         cfg.roycoBlacklist = roycoBlacklist;
@@ -279,7 +281,7 @@ contract Test_IdleCDOMarketDeployment is Test {
     function test_RevertIf_CollateralIsNotACDOTranche() external {
         vm.expectRevert(IdleCDOTranchePriceOracle.COLLATERAL_ASSET_MUST_BE_CDO_TRANCHE.selector);
         new IdleCDOTranchePriceOracle(
-            PARETO_FALCONX_CDO, SNUSD_VAULT, USDC_USD_FEED, MIN_DEVIATION_WAD, 0, FEED_STALENESS_THRESHOLD_SECONDS, CDO_PRICE_STALENESS_THRESHOLD_SECONDS
+            PARETO_FALCONX_CDO, APYUSD_VAULT, USDC_USD_FEED, MIN_DEVIATION_WAD, 0, FEED_STALENESS_THRESHOLD_SECONDS, CDO_PRICE_STALENESS_THRESHOLD_SECONDS
         );
     }
 }

@@ -17,8 +17,6 @@ abstract contract EnvConfig {
     // ═══════════════════════════════════════════════════════════════════════════
 
     uint256 internal constant MAINNET = 1;
-    uint256 internal constant AVALANCHE = 43_114;
-    uint256 internal constant ARBITRUM = 42_161;
     uint256 internal constant BASE = 8453;
 
     // ═══════════════════════════════════════════════════════════════════════════

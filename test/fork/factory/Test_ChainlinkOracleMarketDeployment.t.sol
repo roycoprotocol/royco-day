@@ -32,6 +32,7 @@ import { IRoycoProtocolTemplate } from "../../../src/interfaces/factory/IRoycoPr
 import { BalancerV3LiquidityVenue } from "../../../src/kernels/base/liquidity-venue/balancer-v3/BalancerV3LiquidityVenue.sol";
 import { NAV_UNIT } from "../../../src/libraries/Units.sol";
 import { ChainlinkPriceOracle } from "../../../src/oracle/ChainlinkPriceOracle.sol";
+import { BaselineMarket } from "../../utils/BaselineMarket.sol";
 
 /// @title Test_ChainlinkOracleMarketDeployment
 /// @notice Fork test for the single Day template (`RoycoDayBalancerV3MarketDeploymentTemplate`) deployed against a
@@ -40,15 +41,15 @@ import { ChainlinkPriceOracle } from "../../../src/oracle/ChainlinkPriceOracle.s
 ///         threading from `MarketParams` into the kernel init, the identity-hop price composition against the real
 ///         feed, the pricing-admin selector role bindings, and the atomic unwind when the oracle prices a different
 ///         collateral asset than the market's.
-/// @dev Reuses the snUSD asset + RedStone feed addresses: the kernel accepts any collateral whose oracle passes the
+/// @dev Reuses the apyUSD asset + Chainlink apxUSD/USD feed addresses: the kernel accepts any collateral whose oracle passes the
 ///      COLLATERAL_ASSET identity check, and the feed serves as the live Chainlink-compatible NAV leg. Requires a
 ///      mainnet fork. FAILS (env not found) when `MAINNET_RPC_URL` is unset, instead of silently passing.
 contract Test_ChainlinkOracleMarketDeployment is Test {
     /// @dev The address that supplies each market's genesis pool liquidity in this suite
-    uint256 internal constant FORK_BLOCK = 25_400_000;
-    address internal constant GYRO_ECLP_POOL_FACTORY = 0x04d584195a96DFfc7F8B695aA3C9D3c1606b69d1;
-    address internal constant ECLP_LP_ORACLE_FACTORY = 0x301EDe5Fd4f9d7266B09c3A2E38F97776447154B;
-    address internal constant NUSD_REDSTONE_ORACLE = 0x5e7281f74e74D76347f0b8f4a36Fd3cb29c19d95; // collateral->NAV feed (identity hop)
+    uint256 internal constant FORK_BLOCK = 26_714_000;
+    address internal constant GYRO_ECLP_POOL_FACTORY = 0xED6D268cAdBea94c34E531C3401d41a882D66A8D;
+    address internal constant ECLP_LP_ORACLE_FACTORY = 0x38c0CD8D4A868c7123E0E2eC1C0fAD8614E1E1D9;
+    address internal constant APXUSD_USD_FEED = 0x651b101f72F82630cf59c68E6EE4305aFBd3B1F5; // collateral->NAV feed (identity hop)
     address internal constant MAINNET_USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48; // mismatched oracle collateral for the revert test
 
     RoycoAccessManager internal am;
@@ -104,6 +105,7 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
         // The template deploys every market contract itself, so the script only builds the params (`buildMarketParams`).
         TemplateScaffold.Result memory scaffold = TemplateScaffold.standUp(am, factory);
         registry = scaffold.registry;
+        BaselineMarket.register(registry);
         marketBuilder = scaffold.market;
         template = scaffold.template;
 
@@ -123,12 +125,12 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
         factory.registerTemplate(address(template));
     }
 
-    /// @dev Clones the snUSD market config in memory and swaps in the identity-hop Chainlink oracle: the market's
+    /// @dev Clones the baseline market config in memory and swaps in the identity-hop Chainlink oracle: the market's
     ///      collateral is priced directly by the feed instead of through the config's ERC4626 share-price adapter.
     ///      The direct-template path must supply the deployed oracle itself (the `deploy()` flow resolves it).
     function _marketConfig(address _oracleCollateralAsset) internal returns (DayMarketConfig memory cfg) {
-        cfg = registry.getDayMarketConfig("snUSD");
-        cfg.oracle.deployed = address(new ChainlinkPriceOracle(_oracleCollateralAsset, NUSD_REDSTONE_ORACLE, 48 hours));
+        cfg = registry.getDayMarketConfig(BaselineMarket.NAME);
+        cfg.oracle.deployed = address(new ChainlinkPriceOracle(_oracleCollateralAsset, APXUSD_USD_FEED, 48 hours));
         cfg.roycoBlacklist = roycoBlacklist;
             _fundPoolSeed(cfg);
     }
@@ -140,7 +142,6 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
         vm.prank(DEPLOYER);
         IERC20(_cfg.pool.quoteAsset).approve(address(template), _cfg.poolInitialization.quoteAmount);
     }
-
 
     function _encodedParams(bytes32 _marketId, address _oracleCollateralAsset) internal returns (bytes memory) {
         DayMarketConfig memory cfg = _marketConfig(_oracleCollateralAsset);
@@ -157,7 +158,7 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
     ///         ADMIN_ORACLE_ROLE, and the senior pool leg is priced via the kernel
     function test_ExecuteMarketDeployment_ChainlinkOracleKernelWiring() external {
         _register();
-        DayMarketConfig memory cfg = _marketConfig(registry.getDayMarketConfig("snUSD").collateralAsset);
+        DayMarketConfig memory cfg = _marketConfig(registry.getDayMarketConfig(BaselineMarket.NAME).collateralAsset);
         bytes memory p = abi.encode(marketBuilder.buildMarketParams(cfg, MARKET_ID, address(factory), DEPLOYER));
         vm.prank(DEPLOYER);
         IRoycoProtocolTemplate.DeploymentResult memory r = factory.executeMarketDeployment(address(template), p);
@@ -168,9 +169,9 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
 
         // The identity hop composes to exactly the real feed's answer lifted from feed decimals to WAD, and the feed's
         // update timestamp passes through unchanged.
-        (, int256 answer,, uint256 feedUpdatedAt,) = AggregatorV3Interface(NUSD_REDSTONE_ORACLE).latestRoundData();
+        (, int256 answer,, uint256 feedUpdatedAt,) = AggregatorV3Interface(APXUSD_USD_FEED).latestRoundData();
         (NAV_UNIT price, uint256 updatedAt) = ChainlinkPriceOracle(cfg.oracle.deployed).getPrice();
-        assertEq(NAV_UNIT.unwrap(price), uint256(answer) * 1e18 / 10 ** AggregatorV3Interface(NUSD_REDSTONE_ORACLE).decimals(), "identity-hop price");
+        assertEq(NAV_UNIT.unwrap(price), uint256(answer) * 1e18 / 10 ** AggregatorV3Interface(APXUSD_USD_FEED).decimals(), "identity-hop price");
         assertEq(updatedAt, feedUpdatedAt, "feed timestamp must pass through");
 
         // The template deployed the BPT oracle through Balancer's E-CLP LP oracle factory and injected it into the
@@ -211,14 +212,14 @@ contract Test_ChainlinkOracleMarketDeployment is Test {
     // REVERT UNWIND (the kernel init oracle-identity guard fails the whole deployment atomically)
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// @notice An oracle pricing a DIFFERENT collateral asset (USDC) than the market's (the snUSD vault) fails the
+    /// @notice An oracle pricing a DIFFERENT collateral asset (USDC) than the market's (the apyUSD vault) fails the
     ///         kernel init's COLLATERAL_ASSET_ORACLE_MISMATCH guard inside the wiring transaction: the kernel proxy's
     ///         CREATE3 deployment fails and the whole `executeMarketDeployment` unwinds atomically — no kernel proxy,
     ///         no registry entries
     function test_RevertIf_OracleCollateralMismatchesMarketCollateral_DeploymentUnwindsAtomically() external {
         _register();
 
-        // The identity oracle prices USDC, the market's collateral stays the snUSD vault.
+        // The identity oracle prices USDC, the market's collateral stays the apyUSD vault.
         bytes memory p = _encodedParams(MARKET_ID, MAINNET_USDC);
         address predictedKernel = factory.predictDeterministicAddress(keccak256(abi.encodePacked("ROYCO_MARKET_", MARKET_ID, TAG_KERNEL_PROXY)));
 

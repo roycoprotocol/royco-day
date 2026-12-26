@@ -10,6 +10,7 @@ remappings = [
     "@balancer-labs/v3-pool-gyro/=lib/balancer-v3-monorepo/pkg/pool-gyro/",
     "@balancer-labs/v3-standalone-utils/=lib/balancer-v3-monorepo/pkg/standalone-utils/",
     "@chainlink/contracts/=lib/chainlink-brownie-contracts/contracts/",
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
 ]
 optimizer = true
 optimizer_runs = 2000
@@ -21,7 +22,7 @@ evm_version = "prague"
 via_ir = true
 deny = "never"
 fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./output" }]
-solc_version = "0.8.35"
+solc_version = "0.8.39"
 # Fork suites adopt the forked block's ~60M gas limit, which caps a CREATE's code deposit at 300KB. The
 # test-only DeployScript embeds every kernel and template creation code (~310KB runtime) so its in-test
 # construction needs the block gas limit lifted. Test-env only, deployments are unaffected.

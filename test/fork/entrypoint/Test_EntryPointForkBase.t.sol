@@ -46,7 +46,7 @@ abstract contract Test_EntryPointForkBase is RoycoDayTestBase {
     // CONCRETE-MARKET HOOKS
     // ═══════════════════════════════════════════════════════════════════════════
 
-    /// @dev The market config name the pipeline deploys (e.g. "snUSD")
+    /// @dev The market config name the pipeline deploys (e.g. "apyUSD")
     function _marketName() internal pure virtual returns (string memory);
 
     /// @dev The base(asset)->NAV Chainlink-compatible feed backing the market's collateral oracle
@@ -246,7 +246,7 @@ abstract contract Test_EntryPointForkBase is RoycoDayTestBase {
     ///      leg is borrowed live from ST_ALICE (no new senior exposure), the quote leg is dealt, and both are pulled
     ///      through the Permit2 two-step. Returns the BPT minted to the actor
     function _acquireBptExternally(address _actor, uint256 _stShares, uint256 _quoteAssets) internal returns (uint256 bptOut) {
-        address router = 0xAE563E3f8219521950555F5962419C8919758Ea2; // Balancer canonical V3 Router (mainnet)
+        address router = 0xB3C45499aa0ad2fF5d586E7d473C75d5781c557B; // Frontier V3 Router (mainnet)
         address permit2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3; // canonical Permit2
 
         // Fund: live ST shares from the seeder, dealt quote
@@ -448,7 +448,7 @@ abstract contract Test_EntryPointForkBase is RoycoDayTestBase {
     // ═══════════════════════════════════════════════════════════════════════════
 
     /// @notice ST INKIND redemption + a real collateral gain: the skim equals the exact value formula and the
-    ///         claims settle in real snUSD vault shares
+    ///         claims settle in real apyUSD vault shares
     function test_forkRedemption_stGain_exactSkim_inKind() public {
         uint256 shares = _depositTranche(EP_USER, ST, 1000e18);
         (uint256 nonce,,) = _epRequestRedemption(EP_USER, address(ST), shares, EP_RECEIVER, 0, IRoycoDayEntryPoint.RedemptionMode.INKIND);
@@ -472,7 +472,7 @@ abstract contract Test_EntryPointForkBase is RoycoDayTestBase {
         assertEq(
             IERC20(COLLATERAL_ASSET).balanceOf(EP_RECEIVER) - receiverBefore,
             toUint256(claims.collateralAssets),
-            "the real snUSD shares must land on the receiver"
+            "the real apyUSD shares must land on the receiver"
         );
         assertApproxEqRel(toUint256(claims.nav), vReq, 0.001e18, "the receiver must be pinned to the request-time value");
     }
